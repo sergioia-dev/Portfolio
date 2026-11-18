@@ -1,7 +1,8 @@
 import type { Request, RequestHandler, Response } from "express";
+import multer from "multer";
 import type { AuthenticatedRequest } from "../../auth/controller/auth.controller";
 import type MessageRepository from "../../auth/repository/message.repository";
-import { UserError, unauthorized, unsupportedMediaType } from "../errors/user.errors";
+import { invalidImage, UserError, unauthorized, unsupportedMediaType } from "../errors/user.errors";
 import type UserService from "../service/user.service";
 
 type SendError = (
@@ -10,11 +11,20 @@ type SendError = (
   response: Response,
 ) => Promise<void>;
 
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_BYTES },
+}).single("image");
+
 const readLanguage = (request: Request): string | undefined => {
   const language = request.query.language;
   if (Array.isArray(language)) return typeof language[0] === "string" ? language[0] : undefined;
   return typeof language === "string" ? language : undefined;
 };
+
+const readRemoveImage = (request: Request): boolean =>
+  (request.body as Record<string, unknown> | undefined)?.remove_image === "true";
 
 const createSendError =
   (messageRepository: MessageRepository): SendError =>
@@ -55,9 +65,23 @@ export default class UserController {
     this.sendError = createSendError(messageRepository);
   }
 
+  parseMultipart: RequestHandler = (request, response, next) => {
+    if (!request.is("multipart/form-data")) {
+      void this.sendError(unsupportedMediaType(), readLanguage(request), response);
+      return;
+    }
+    upload(request, response, (error) => {
+      if (error) {
+        void this.sendError(invalidImage(), readLanguage(request), response);
+        return;
+      }
+      next();
+    });
+  };
+
   get: RequestHandler = async (request, response) => {
     try {
-      const profile = await this.service.getMe(requireUserId(request));
+      const profile = await this.service.getPublicProfile(request.params.id);
       response.status(200).json(profile);
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
@@ -66,7 +90,12 @@ export default class UserController {
 
   update: RequestHandler = async (request, response) => {
     try {
-      const profile = await this.service.updateMe(requireUserId(request), request.body);
+      const profile = await this.service.updateMe(
+        requireUserId(request),
+        request.body,
+        request.file,
+        readRemoveImage(request),
+      );
       response.status(200).json(profile);
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);

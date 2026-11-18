@@ -11,7 +11,14 @@ export interface AccountFields {
 export type InformationFields = Partial<
   Pick<
     UserInformation,
-    "fullName" | "phone" | "country" | "githubUrl" | "gitlabUrl" | "linkedinUrl" | "businessEmail"
+    | "imageUrl"
+    | "fullName"
+    | "phone"
+    | "country"
+    | "githubUrl"
+    | "gitlabUrl"
+    | "linkedinUrl"
+    | "businessEmail"
   >
 >;
 

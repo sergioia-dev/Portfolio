@@ -16,10 +16,10 @@ CREATE TABLE IF NOT EXISTS "users" (
 
 CREATE TABLE IF NOT EXISTS "user_information" (
 	"id" UUID NOT NULL,
+	"image_url" VARCHAR(2048),
 	"full_name" VARCHAR(255),
 	"phone" VARCHAR(17),
 	"country" VARCHAR(50),
-	"full_name" VARCHAR(255),
 	"github_url" VARCHAR(2048),
 	"gitlab_url" VARCHAR(2048),
 	"linkedin_url" VARCHAR(2048),

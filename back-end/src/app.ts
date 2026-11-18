@@ -107,11 +107,11 @@ app.use(express.json());
 app.use(speedLimiter);
 app.use(requestLimiter);
 app.use("/auth", authRouter(authController));
-app.use("/users", userRouter(userController, jwt, messageRepository, userRepository));
 app.use(
   "/users/administration",
   administrationRouter(administrationController, jwt, messageRepository, userRepository),
 );
+app.use("/users", userRouter(userController, jwt, messageRepository, userRepository));
 app.use(experienceRouter(experienceController, jwt, messageRepository, userRepository));
 app.use(tagRouter(tagController, jwt, messageRepository, userRepository));
 app.use(certificationRouter(certificationController, jwt, messageRepository, userRepository));

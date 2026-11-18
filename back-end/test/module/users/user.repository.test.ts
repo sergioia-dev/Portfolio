@@ -89,6 +89,19 @@ test("upsertInformation updates an existing profile", async () => {
   expect(repositories[UserInformation.name].save).not.toHaveBeenCalled();
 });
 
+test("upsertInformation persists the profile image url", async () => {
+  const { repository, repositories, manager } = createRepositories();
+  repositories[UserInformation.name].findOne.mockResolvedValue({ id: USER_ID });
+  const imageUrl = "https://storage.googleapis.com/bucket/users/user-id/image.png";
+
+  await repository.upsertInformation(USER_ID, { imageUrl }, manager);
+
+  expect(repositories[UserInformation.name].update).toHaveBeenCalledWith(
+    { id: USER_ID },
+    { imageUrl },
+  );
+});
+
 test("upsertInformation skips an empty update for an existing profile", async () => {
   const { repository, repositories } = createRepositories();
   repositories[UserInformation.name].findOne.mockResolvedValue({ id: USER_ID });

@@ -1,20 +1,30 @@
+import { PassThrough } from "node:stream";
 import type { Request, RequestHandler, Response } from "express";
 import type MessageRepository from "../../../src/module/auth/repository/message.repository";
 import UserController, { requireJson } from "../../../src/module/users/controller/user.controller";
-import { invalidUsername } from "../../../src/module/users/errors/user.errors";
+import { invalidUsername, userNotFound } from "../../../src/module/users/errors/user.errors";
 import { userRouter } from "../../../src/module/users/routes/user.routes";
 import type UserService from "../../../src/module/users/service/user.service";
 import type Jwt from "../../../src/shared/security/jwt/jwt";
 
-const USER_ID = "user-id";
+const USER_ID = "2f1c9f2e-0c3b-4a1e-9a1e-3b1e3a1e3a1e";
 
 const profile = {
   id: USER_ID,
   username: "john",
-  email: "john@example.com",
+  email: null,
   provider: "LOCAL",
   role: "VISITOR",
-  information: null,
+  information: {
+    image_url: "https://storage.googleapis.com/bucket/users/image.png",
+    full_name: "John Doe",
+    phone: null,
+    country: null,
+    github_url: null,
+    gitlab_url: null,
+    linkedin_url: null,
+    business_email: "john@company.com",
+  },
 };
 
 const createResponse = () => {
@@ -29,7 +39,7 @@ const createResponse = () => {
 };
 
 const createService = () => ({
-  getMe: jest.fn(),
+  getPublicProfile: jest.fn(),
   updateMe: jest.fn(),
   deleteMe: jest.fn(),
 });
@@ -56,40 +66,98 @@ const call = async (
   await handler(request as unknown as Request, response as unknown as Response, jest.fn());
 };
 
-test("get returns the authenticated profile", async () => {
+const multipartRequest = (content: Buffer) => {
+  const request = new PassThrough() as PassThrough & Record<string, unknown>;
+  request.headers = {
+    "content-type": "multipart/form-data; boundary=----portfolio",
+    "content-length": String(content.length),
+  };
+  request.query = {};
+  request.is = () => "multipart/form-data";
+  request.push(content);
+  request.push(null);
+  return request;
+};
+
+const multipartBody = (parts: Array<{ name: string; value: string }>, file?: Buffer) => {
+  const chunks: Buffer[] = [];
+  for (const part of parts) {
+    chunks.push(
+      Buffer.from(
+        `------portfolio\r\nContent-Disposition: form-data; name="${part.name}"\r\n\r\n${part.value}\r\n`,
+      ),
+    );
+  }
+  if (file) {
+    chunks.push(
+      Buffer.from(
+        '------portfolio\r\nContent-Disposition: form-data; name="image"; filename="profile.png"\r\nContent-Type: image/png\r\n\r\n',
+      ),
+    );
+    chunks.push(file);
+    chunks.push(Buffer.from("\r\n"));
+  }
+  chunks.push(Buffer.from("------portfolio--\r\n"));
+  return Buffer.concat(chunks);
+};
+
+test("get returns the public profile by id", async () => {
   const { controller, service } = buildController();
   const response = createResponse();
-  service.getMe.mockResolvedValue(profile);
+  service.getPublicProfile.mockResolvedValue(profile);
 
-  await call(controller.get, { userId: USER_ID }, response);
+  await call(controller.get, { params: { id: USER_ID }, query: {} }, response);
 
-  expect(service.getMe).toHaveBeenCalledWith(USER_ID);
+  expect(service.getPublicProfile).toHaveBeenCalledWith(USER_ID);
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith(profile);
 });
 
-test("get rejects a request without an authenticated user", async () => {
-  const { controller, service } = buildController();
+test("get reports a missing profile with 404", async () => {
+  const { controller, service, messageRepository } = buildController();
   const response = createResponse();
+  service.getPublicProfile.mockRejectedValue(userNotFound());
+  messageRepository.getMessage.mockResolvedValue("User not found.");
 
-  await call(controller.get, { query: {} }, response);
+  await call(controller.get, { params: { id: USER_ID }, query: {} }, response);
 
-  expect(service.getMe).not.toHaveBeenCalled();
-  expect(response.status).toHaveBeenCalledWith(401);
-  expect(response.json).toHaveBeenCalledWith({ code: "UNAUTHORIZED", message: "Unauthorized" });
+  expect(response.status).toHaveBeenCalledWith(404);
+  expect(response.json).toHaveBeenCalledWith({ code: "MSG-4", message: "User not found." });
 });
 
-test("update passes the body to the service and responds 200", async () => {
+test("update passes the body, image and remove_image flag to the service", async () => {
   const { controller, service } = buildController();
   const response = createResponse();
-  const body = { username: "john-doe" };
+  const body = { username: "john-doe", remove_image: "true" };
+  const file = { buffer: Buffer.from("image") };
   service.updateMe.mockResolvedValue(profile);
 
-  await call(controller.update, { userId: USER_ID, body, query: {} }, response);
+  await call(controller.update, { userId: USER_ID, body, file, query: {} }, response);
 
-  expect(service.updateMe).toHaveBeenCalledWith(USER_ID, body);
+  expect(service.updateMe).toHaveBeenCalledWith(USER_ID, body, file, true);
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith(profile);
+});
+
+test("update defaults remove_image to false", async () => {
+  const { controller, service } = buildController();
+  const response = createResponse();
+  service.updateMe.mockResolvedValue(profile);
+
+  await call(controller.update, { userId: USER_ID, body: {}, query: {} }, response);
+
+  expect(service.updateMe).toHaveBeenCalledWith(USER_ID, {}, undefined, false);
+});
+
+test("update rejects a request without an authenticated user", async () => {
+  const { controller, service } = buildController();
+  const response = createResponse();
+
+  await call(controller.update, { body: {}, query: {} }, response);
+
+  expect(service.updateMe).not.toHaveBeenCalled();
+  expect(response.status).toHaveBeenCalledWith(401);
+  expect(response.json).toHaveBeenCalledWith({ code: "UNAUTHORIZED", message: "Unauthorized" });
 });
 
 test("update reports a domain error with its status and code", async () => {
@@ -168,6 +236,73 @@ test("remove rejects a request without an authenticated user", async () => {
   expect(response.status).toHaveBeenCalledWith(401);
 });
 
+test("parseMultipart rejects a non-multipart request with 415", async () => {
+  const { controller } = buildController();
+  const response = createResponse();
+  const next = jest.fn();
+
+  await controller.parseMultipart(
+    { is: () => false, query: {} } as unknown as Request,
+    response as unknown as Response,
+    next,
+  );
+
+  expect(response.status).toHaveBeenCalledWith(415);
+  expect(response.json).toHaveBeenCalledWith(
+    expect.objectContaining({ code: "UNSUPPORTED_MEDIA_TYPE" }),
+  );
+  expect(next).not.toHaveBeenCalled();
+});
+
+test("parseMultipart reads the flat fields and the image", async () => {
+  const { controller } = buildController();
+  const response = createResponse();
+  const next = jest.fn();
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const request = multipartRequest(
+    multipartBody(
+      [
+        { name: "username", value: "john-doe" },
+        { name: "remove_image", value: "true" },
+      ],
+      png,
+    ),
+  );
+
+  await controller.parseMultipart(
+    request as unknown as Request,
+    response as unknown as Response,
+    next,
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(next).toHaveBeenCalledWith();
+  expect((request as unknown as { body: { username: string } }).body.username).toBe("john-doe");
+  expect((request as unknown as { file: { buffer: Buffer } }).file.buffer).toEqual(png);
+});
+
+test("parseMultipart rejects an oversized image with INVALID_IMAGE", async () => {
+  const { controller } = buildController();
+  const response = createResponse();
+  const next = jest.fn();
+  const request = multipartRequest(
+    multipartBody([{ name: "username", value: "john" }], Buffer.alloc(5 * 1024 * 1024 + 1, 1)),
+  );
+
+  await controller.parseMultipart(
+    request as unknown as Request,
+    response as unknown as Response,
+    next,
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(response.status).toHaveBeenCalledWith(400);
+  expect(response.json).toHaveBeenCalledWith(expect.objectContaining({ code: "INVALID_IMAGE" }));
+  expect(next).not.toHaveBeenCalled();
+});
+
 test("requireJson accepts an application/json content type", async () => {
   const messageRepository = createMessageRepository();
   const middleware = requireJson(messageRepository as unknown as MessageRepository);
@@ -201,7 +336,7 @@ test("requireJson rejects another content type with 415", async () => {
   );
 });
 
-test("the router declares the authenticated account routes", () => {
+test("the router declares the public profile and authenticated account routes", () => {
   const { controller } = buildController();
   const router = userRouter(
     controller,
@@ -219,5 +354,5 @@ test("the router declares the authenticated account routes", () => {
     stack
       .filter((layer) => layer.route)
       .map((layer) => `${Object.keys(layer.route?.methods ?? {})[0]} ${layer.route?.path}`),
-  ).toEqual(["get /me", "patch /me", "delete /me"]);
+  ).toEqual(["get /:id", "patch /me", "delete /me"]);
 });

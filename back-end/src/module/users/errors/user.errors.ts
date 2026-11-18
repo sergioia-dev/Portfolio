@@ -12,10 +12,18 @@ export class UserError extends Error {
 export const unauthorized = (): UserError => new UserError("UNAUTHORIZED", 401, "Unauthorized");
 
 export const unsupportedMediaType = (): UserError =>
+  new UserError("UNSUPPORTED_MEDIA_TYPE", 415, "Unsupported content type.");
+
+export const invalidUserId = (): UserError =>
+  new UserError("INVALID_USER_ID", 400, "Invalid user id. It must be a well-formed UUID.");
+
+export const userNotFound = (): UserError => new UserError("MSG-4", 404, "User not found.");
+
+export const invalidImage = (): UserError =>
   new UserError(
-    "UNSUPPORTED_MEDIA_TYPE",
-    415,
-    "Unsupported content type. The request body must be application/json.",
+    "INVALID_IMAGE",
+    400,
+    "Invalid image. It must be a JPEG, PNG or WebP file of at most 5 MB.",
   );
 
 export const usernameTaken = (): UserError =>

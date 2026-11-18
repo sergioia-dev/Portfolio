@@ -10,6 +10,9 @@ export default class UserInformation {
   @JoinColumn({ name: "id" })
   user!: User;
 
+  @Column({ type: "varchar", length: 2048, name: "image_url", nullable: true })
+  imageUrl!: string | null;
+
   @Column({ type: "varchar", length: 255, name: "full_name", nullable: true })
   fullName!: string | null;
 

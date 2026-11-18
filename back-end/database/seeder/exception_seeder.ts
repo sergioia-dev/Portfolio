@@ -166,6 +166,11 @@ const EXCEPTIONS = [
     english: "Tag in use.",
     spanish: "Etiqueta en uso.",
   },
+  {
+    code: "INVALID_IMAGE",
+    english: "Invalid image. It must be a JPEG, PNG or WebP file of at most 5 MB.",
+    spanish: "Imagen no válida. Debe ser un archivo JPEG, PNG o WebP de como máximo 5 MB.",
+  },
 ];
 
 const seedExceptions = async (dataSource: DataSource) => {
