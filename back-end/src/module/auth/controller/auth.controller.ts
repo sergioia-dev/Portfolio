@@ -24,6 +24,7 @@ const COOKIE_OPTIONS: CookieOptions = {
   secure: true,
   sameSite: "none",
   path: "/",
+  partitioned: true,
 };
 
 export const PERMISSIONS_COOKIE = "permissions";

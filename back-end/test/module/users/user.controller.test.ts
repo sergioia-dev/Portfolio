@@ -162,6 +162,7 @@ test("update passes the body, image and remove_image flag to the service", async
     httpOnly: false,
     secure: true,
     sameSite: "none",
+    partitioned: true,
     path: "/",
   });
   expect(response.status).toHaveBeenCalledWith(200);
