@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import "pg";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import adminSeeder from "../database/seeder/admin_seeder";
 import exceptionSeeder from "../database/seeder/exception_seeder";
