@@ -11,6 +11,7 @@ The API runs as a single serverless function defined in `back-end/api/index.ts`.
   - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_EXPIRATION`, `JWT_REFRESH_EXPIRATION`
   - `FIREBASE_SERVICE_ACCOUNT`, `FIREBASE_STORAGE_BUCKET`
   - `ALLOWED_ORIGINS` (comma separated, must include the front-end origin)
+- `COOKIE_DOMAIN` (optional): set to `.sergioia.dev` when the API lives on a subdomain, so the readable `permissions`/`username` cookies are shared with the front-end origin. Leave unset for host-only cookies.
 - `DATABASE_URL` for a managed Postgres must carry `?sslmode=require`.
 
 ## Startup sequence

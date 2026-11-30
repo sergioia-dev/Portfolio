@@ -396,3 +396,20 @@ test("requireAuth localizes the unauthorized message", async () => {
     message: "No autorizado",
   });
 });
+
+test("session cookies carry the configured domain", () => {
+  process.env.COOKIE_DOMAIN = ".sergioia.dev";
+  let options: Record<string, unknown> | undefined;
+  jest.isolateModules(() => {
+    options = require("../../../src/module/auth/controller/auth.controller").SESSION_COOKIE_OPTIONS;
+  });
+  delete process.env.COOKIE_DOMAIN;
+
+  expect(options).toMatchObject({
+    httpOnly: false,
+    secure: true,
+    sameSite: "strict",
+    path: "/",
+    domain: ".sergioia.dev",
+  });
+});
