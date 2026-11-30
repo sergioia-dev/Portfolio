@@ -161,8 +161,7 @@ test("update passes the body, image and remove_image flag to the service", async
   expect(response.cookie).toHaveBeenCalledWith("username", "john", {
     httpOnly: false,
     secure: true,
-    sameSite: "none",
-    partitioned: true,
+    sameSite: "strict",
     path: "/",
   });
   expect(response.status).toHaveBeenCalledWith(200);

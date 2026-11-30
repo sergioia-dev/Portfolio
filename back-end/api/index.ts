@@ -63,5 +63,12 @@ export default async function handler(request: IncomingMessage, response: Server
     return;
   }
 
+  if ((request.url ?? "/") === "/") {
+    response.statusCode = 200;
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify({ status: "ok" }));
+    return;
+  }
+
   app(request as Parameters<typeof app>[0], response as Parameters<typeof app>[1]);
 }

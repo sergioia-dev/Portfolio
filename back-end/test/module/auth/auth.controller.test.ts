@@ -117,8 +117,7 @@ test("login sets both HttpOnly cookies and responds 200", async () => {
   const cookieOptions = {
     httpOnly: true,
     secure: true,
-    sameSite: "none",
-    partitioned: true,
+    sameSite: "strict",
     path: "/",
   };
   expect(response.cookie).toHaveBeenCalledWith("accessToken", "access-token", cookieOptions);
@@ -160,8 +159,7 @@ test("refresh reads the refresh cookie and sets a new access cookie", async () =
     expect.objectContaining({
       httpOnly: true,
       secure: true,
-      sameSite: "none",
-      partitioned: true,
+      sameSite: "strict",
       path: "/",
     }),
   );

@@ -22,9 +22,8 @@ type SendError = (
 const COOKIE_OPTIONS: CookieOptions = {
   httpOnly: true,
   secure: true,
-  sameSite: "none",
+  sameSite: "strict",
   path: "/",
-  partitioned: true,
 };
 
 export const PERMISSIONS_COOKIE = "permissions";
