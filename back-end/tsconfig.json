@@ -12,13 +12,20 @@
     "resolveJsonModule": true,
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
-    "sourceMap": true,
+    "sourceMap": true
     // "moduleResolution": "node",
     // "baseUrl": ".",
     // "paths": {
     //   "@prisma/client": ["node_modules/@prisma/client"]
     // }
   },
-  "include": ["src/**/*", "knexfile.ts"],
-  "exclude": ["node_modules", "build", "tsconfig.json" , "nodemon.js", "package.json", "package-lock.json"]
+  "include": ["src/**/*"],
+  "exclude": [
+    "node_modules",
+    "build",
+    "tsconfig.json",
+    "nodemon.js",
+    "package.json",
+    "package-lock.json"
+  ]
 }

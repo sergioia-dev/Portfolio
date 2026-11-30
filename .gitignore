@@ -1,11 +1,17 @@
 # Environment
 .pgdata/
-.env
 build/
 dist/
 
 # Javascript / Typescript
+coverage/
 node_modules/
 
 # Nix
 result
+.unipi/
+.env
+.envrc
+.direnv/
+.pgdata
+*.tsbuildinfo

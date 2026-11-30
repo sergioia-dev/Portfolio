@@ -1,0 +1,89 @@
+# Flujo de cuenta de usuario (kulala.nvim)
+# 1. REGISTER      -> crea la cuenta
+# 2. LOGIN         -> obtiene las cookies accessToken/refreshToken (cookie jar automatico)
+# 3. GET_PROFILE   -> verifica el perfil publico del usuario recien creado
+# 4. UPDATE_PROFILE-> actualiza el perfil propio (multipart, imagen opcional)
+# 5. DELETE_ACCOUNT-> elimina (soft delete) la cuenta propia
+@host = http://localhost:5678
+@email = sergioidarraga2110@gmail.com
+@username = sergioia-dev
+@password = Chechito2110@
+@userid = d1479036-7bea-4e7e-ac4e-27aa206b5a89
+
+# @kulala-vscode-restclient-compat
+
+### REGISTER
+// @kulala-prompt "Nombre de usuario (letras, numeros y guiones simples)" username
+// @kulala-prompt "Correo electronico" email
+// @kulala-prompt "Contrasena (minimo 8: mayuscula, minuscula, numero y especial)" password
+
+POST {{host}}/auth/register HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "{{username}}",
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### LOGIN
+// @kulala-prompt "Correo electronico" email
+// @kulala-prompt "Contrasena" password
+
+POST {{host}}/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### GET_PROFILE
+# Requiere ejecutar REGISTER antes (usa el id de su respuesta).
+GET {{host}}/users/{{userid}} HTTP/1.1
+
+### UPDATE_PROFILE
+# Requiere LOGIN previo (el cookie jar envia el accessToken).
+# Campos opcionales: username, email, password, full_name, phone, country,
+#   github_url, gitlab_url, linkedin_url, business_email.
+# Imagen: campo "image" (JPEG/PNG/WebP, max 5 MB). Para quitar la imagen actual
+#   envia remove_image=true (sin el campo image).
+# La linea vacia tras "< ./../me.webp" es obligatoria: kulala 5.3.4 no escribe el
+#   CRLF de cierre del archivo incluido y el boundary final queda pegado a la imagen.
+# @attach-cookie-jar
+PATCH {{host}}/users/me HTTP/1.1
+Content-Type: multipart/form-data; boundary=----kulala
+
+------kulala
+Content-Disposition: form-data; name="full_name"
+
+Sergio Idarraga Aguirre
+------kulala
+Content-Disposition: form-data; name="country"
+
+Colombia
+------kulala
+Content-Disposition: form-data; name="github_url"
+
+https://github.com/sergioia-dev/sergioia-dev
+------kulala
+Content-Disposition: form-data; name="linkedin_url"
+
+https://www.linkedin.com/in/sergio-idarraga-aguirre-b8473a319/?trk=in_page_go_back_click
+------kulala
+Content-Disposition: form-data; name="gitlab_url"
+
+https://gitlab.com/sergioia-dev
+------kulala
+Content-Disposition: form-data; name="image"; filename="me.webp"
+Content-Type: image/webp
+
+< ./../me.webp
+
+------kulala--
+
+### DELETE_ACCOUNT
+# Elimina (soft delete) la cuenta propia. Requiere LOGIN previo.
+# Tras esto, accessToken/refreshToken quedan revocados (Max-Age=0).
+# @attach-cookie-jar
+DELETE {{host}}/users/me HTTP/1.1
