@@ -22,7 +22,7 @@ type SendError = (
 const COOKIE_OPTIONS: CookieOptions = {
   httpOnly: true,
   secure: true,
-  sameSite: "strict",
+  sameSite: "none",
   path: "/",
 };
 
