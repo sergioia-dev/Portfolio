@@ -217,7 +217,7 @@ Evaluated in this order; the first failure is returned.
 | `filterable` | no | `true` → only tags with `filterable = TRUE`; `false` or omitted → every tag of the user, whatever its `filterable` value. Any other value → `INVALID_QUERY_PARAM`. |
 | `image` | no | `true` → only tags that have an image; `false` or omitted → no restriction. Any other value → `INVALID_QUERY_PARAM`. |
 | `docs` | no | `true` → only tags whose `docs_url` is not `null`; `false` or omitted → no restriction. Any other value → `INVALID_QUERY_PARAM`. |
-| `limit` | no | Page size, integer `1..100`. Default `20`. |
+| `limit` | no | Page size, integer `1..100`. Default `30`. |
 | `page` | no | 1‑based page number, integer `≥ 1`. Default `1`. |
 
 ### Success
@@ -249,7 +249,7 @@ Evaluated in this order; the first failure is returned.
     "image": null,
     "docs": null,
     "page": 1,
-    "limit": 20,
+    "limit": 30,
     "total": 2,
     "total_pages": 1,
   }
