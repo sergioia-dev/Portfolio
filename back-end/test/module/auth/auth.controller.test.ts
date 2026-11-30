@@ -109,6 +109,7 @@ test("login sets both HttpOnly cookies and responds 200", async () => {
     user,
     accessToken: "access-token",
     refreshToken: "refresh-token",
+    permissions: ["READ_BLOGS"],
   });
 
   await call(controller.login, { body: { email: "john@example.com" } }, response);
@@ -116,6 +117,14 @@ test("login sets both HttpOnly cookies and responds 200", async () => {
   const cookieOptions = { httpOnly: true, secure: true, sameSite: "strict", path: "/" };
   expect(response.cookie).toHaveBeenCalledWith("accessToken", "access-token", cookieOptions);
   expect(response.cookie).toHaveBeenCalledWith("refreshToken", "refresh-token", cookieOptions);
+  expect(response.cookie).toHaveBeenCalledWith("permissions", "READ_BLOGS", {
+    ...cookieOptions,
+    httpOnly: false,
+  });
+  expect(response.cookie).toHaveBeenCalledWith("username", "john", {
+    ...cookieOptions,
+    httpOnly: false,
+  });
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith(user);
 });

@@ -58,6 +58,8 @@ const serialize = (tag: Tag) => ({
   name: tag.name,
   filterable: tag.filterable,
   image_url: tag.imageUrl,
+  docs_url: tag.docsUrl,
+  order: tag.order,
 });
 
 export const requireFeature = (
@@ -136,6 +138,15 @@ export default class TagController {
     }
   };
 
+  reorder: RequestHandler = async (request, response) => {
+    try {
+      await this.service.reorder(requireUserId(request), request.body);
+      response.status(204).send();
+    } catch (error) {
+      await this.sendError(error, readLanguage(request), response);
+    }
+  };
+
   list: RequestHandler = async (request, response) => {
     try {
       const result = await this.service.list(request.params.userId, request.query);
@@ -144,6 +155,8 @@ export default class TagController {
         items: result.items.map(serialize),
         meta: {
           filterable: result.filterable,
+          image: result.image,
+          docs: result.docs,
           page: result.page,
           limit: result.limit,
           total: result.total,

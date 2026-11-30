@@ -12,9 +12,11 @@ type Validation<T> = { value: T } | { error: TagError };
 
 const MAX_NAME_LENGTH = 50;
 const MAX_IMAGE_BYTES = 256 * 1024;
+const MAX_URL_LENGTH = 2048;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const DEFAULT_PAGE = 1;
+const MAX_ORDER_IDS = 200;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function hasControlCharacter(value: string): boolean {
   return Array.from(value).some((character) => {
@@ -66,6 +68,42 @@ function validateRemoveImage(value: unknown): Validation<boolean> {
   return { value: record.remove_image === "true" };
 }
 
+function validateOrder(value: unknown): Validation<number | null> {
+  const record = readRecord(value);
+  if (record == null || record.order == null) {
+    return { value: null };
+  }
+  const raw = record.order;
+  const parsed =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^\d+$/.test(raw)
+        ? Number(raw)
+        : Number.NaN;
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    return { error: invalidField("order") };
+  }
+  return { value: parsed };
+}
+
+function validateOrderIds(value: unknown): Validation<string[]> {
+  const record = readRecord(value);
+  const ids = record?.ids;
+  if (ids === undefined || ids === null) {
+    return { error: missingField("ids") };
+  }
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_ORDER_IDS) {
+    return { error: invalidField("ids") };
+  }
+  if (
+    ids.some((id) => typeof id !== "string" || !UUID_PATTERN.test(id)) ||
+    new Set(ids).size !== ids.length
+  ) {
+    return { error: invalidField("ids") };
+  }
+  return { value: ids };
+}
+
 function validateTagId(value: unknown, kind = "tag"): Validation<string> {
   return typeof value === "string" && UUID_PATTERN.test(value)
     ? { value }
@@ -86,24 +124,61 @@ function readPositiveInteger(value: unknown, fallback: number, maximum?: number)
   return parsed;
 }
 
-function validateListQuery(value: unknown): Validation<{
+type ListQuery = {
   filterable: boolean | null;
+  image: boolean | null;
+  docs: boolean | null;
   limit: number;
   page: number;
-}> {
+};
+
+function isAbsoluteUrl(value: string): boolean {
+  try {
+    return new URL(value).hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
+function validateDocsUrl(value: unknown): Validation<string | null> {
+  const record = readRecord(value);
+  if (record == null || record.docs_url == null) {
+    return { value: null };
+  }
+  if (typeof record.docs_url !== "string") {
+    return { error: invalidField("docs_url") };
+  }
+  const docsUrl = record.docs_url.trim();
+  if (docsUrl.length === 0) {
+    return { value: null };
+  }
+  if (docsUrl.length > MAX_URL_LENGTH || !isAbsoluteUrl(docsUrl)) {
+    return { error: invalidField("docs_url") };
+  }
+  return { value: docsUrl };
+}
+
+function readSwitch(value: unknown): boolean | null | undefined {
+  if (value === undefined || value === "false") {
+    return null;
+  }
+  return value === "true" ? true : undefined;
+}
+
+function validateListQuery(value: unknown): Validation<ListQuery> {
   const record = readRecord(value) ?? {};
   const limit = readPositiveInteger(record.limit, DEFAULT_LIMIT, MAX_LIMIT);
   const page = readPositiveInteger(record.page, DEFAULT_PAGE);
   if (limit == null || page == null) {
     return { error: invalidQueryParam() };
   }
-  if (record.filterable === undefined) {
-    return { value: { filterable: null, limit, page } };
-  }
-  if (record.filterable !== "true" && record.filterable !== "false") {
+  const filterable = readSwitch(record.filterable);
+  const image = readSwitch(record.image);
+  const docs = readSwitch(record.docs);
+  if (filterable === undefined || image === undefined || docs === undefined) {
     return { error: invalidQueryParam() };
   }
-  return { value: { filterable: record.filterable === "true", limit, page } };
+  return { value: { filterable, image, docs, limit, page } };
 }
 
 function isSvg(data: Buffer): boolean {
@@ -126,9 +201,12 @@ function validateImage(data: Buffer | undefined): Validation<Buffer | null> {
 
 export {
   isSvg,
+  validateDocsUrl,
   validateFilterable,
   validateImage,
   validateListQuery,
+  validateOrder,
+  validateOrderIds,
   validateRemoveImage,
   validateTagId,
   validateTagName,

@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import dataSource from "../../src/shared/database/data-source";
+import adminSeeder from "./admin_seeder";
 import exceptionSeeder from "./exception_seeder";
 import functionalitySeeder from "./functionality_seeder";
 import languageSeeder from "./language_seeder";
@@ -14,6 +15,7 @@ dataSource
     await roleSeeder(dataSource);
     await languageSeeder(dataSource);
     await exceptionSeeder(dataSource);
+    await adminSeeder(dataSource);
     await dataSource.destroy();
     console.log("Seeds applied");
   })

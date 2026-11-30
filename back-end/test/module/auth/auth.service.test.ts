@@ -177,6 +177,7 @@ test("login issues tokens for valid credentials", async () => {
     user: { id: "user-id", username: "john", email: "john@example.com", role: "VISITOR" },
     accessToken: "access-token",
     refreshToken: "refresh-token",
+    permissions: ["READ_BLOGS"],
   });
   expect(jwt.generateAccessToken).toHaveBeenCalledWith("user-id", "john@example.com", "VISITOR", [
     "READ_BLOGS",

@@ -4,5 +4,8 @@ services:
     container_name: portfolio-container
     ports:
       - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+
 volumes:
-  .pgdata:
+  pgdata:

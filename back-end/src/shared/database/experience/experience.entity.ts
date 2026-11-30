@@ -1,4 +1,14 @@
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryColumn } from "typeorm";
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  JoinTable,
+  ManyToMany,
+  ManyToOne,
+  OneToMany,
+  PrimaryColumn,
+} from "typeorm";
+import Tag from "../tag/tag.entity";
 import User from "../user/user.entity";
 import ExperienceTranslation from "./experience_translation.entity";
 
@@ -16,6 +26,12 @@ export default class Experience {
   @Column({ name: "end_date", type: "date", nullable: true })
   endDate!: string | null;
 
+  @Column({ name: "image_url", type: "varchar", length: 2048, nullable: true })
+  imageUrl!: string | null;
+
+  @Column({ name: "experience_order", type: "integer", default: 0 })
+  order!: number;
+
   @Column({ name: "user_id", type: "uuid" })
   userId!: string;
 
@@ -28,4 +44,12 @@ export default class Experience {
     (translation) => translation.experience,
   )
   translations!: ExperienceTranslation[];
+
+  @ManyToMany(() => Tag)
+  @JoinTable({
+    name: "experience_tags",
+    joinColumn: { name: "experience_id", referencedColumnName: "id" },
+    inverseJoinColumn: { name: "tag_id", referencedColumnName: "id" },
+  })
+  tags!: Tag[];
 }

@@ -1,9 +1,21 @@
 import type { Request, RequestHandler, Response } from "express";
+import multer from "multer";
 import type { AuthenticatedRequest } from "../../../auth/controller/auth.controller";
 import type MessageRepository from "../../../auth/repository/message.repository";
-import { ExperienceError, featureForbidden, unauthorized } from "../errors/experience.errors";
+import {
+  ExperienceError,
+  featureForbidden,
+  invalidImage,
+  unauthorized,
+  unsupportedMediaType,
+} from "../errors/experience.errors";
 import type ExperienceService from "../service/experience.service";
 
+const MAX_IMAGE_BYTES = 256 * 1024;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_BYTES },
+}).single("image");
 type SendError = (
   error: unknown,
   language: string | undefined,
@@ -59,9 +71,28 @@ export default class ExperienceController {
     this.sendError = createSendError(messageRepository);
   }
 
+  parseMultipart: RequestHandler = (request, response, next) => {
+    if (!request.is("multipart/form-data")) {
+      void this.sendError(unsupportedMediaType(), readLanguage(request), response);
+      return;
+    }
+
+    upload(request, response, (error) => {
+      if (error) {
+        void this.sendError(invalidImage(), readLanguage(request), response);
+        return;
+      }
+      next();
+    });
+  };
+
   create: RequestHandler = async (request, response) => {
     try {
-      const created = await this.service.create(requireUserId(request), request.body);
+      const created = await this.service.create(
+        requireUserId(request),
+        request.body,
+        request.file?.buffer,
+      );
       response.status(201).json(created);
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
@@ -74,6 +105,7 @@ export default class ExperienceController {
         requireUserId(request),
         request.params.id,
         request.body,
+        request.file?.buffer,
       );
       response.status(200).json(updated);
     } catch (error) {

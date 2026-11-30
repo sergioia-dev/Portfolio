@@ -28,6 +28,7 @@ test("accepts a complete flat update and maps fields to camelCase", () => {
     github_url: "https://github.com/john",
     gitlab_url: "https://gitlab.com/john",
     linkedin_url: "https://linkedin.com/in/john",
+    daily_dev_url: "https://app.daily.dev/john",
     business_email: "john@company.com",
     remove_image: "true",
   });
@@ -44,6 +45,7 @@ test("accepts a complete flat update and maps fields to camelCase", () => {
         githubUrl: "https://github.com/john",
         gitlabUrl: "https://gitlab.com/john",
         linkedinUrl: "https://linkedin.com/in/john",
+        dailyDevUrl: "https://app.daily.dev/john",
         businessEmail: "john@company.com",
       },
     },
@@ -175,6 +177,7 @@ test("rejects urls that are not absolute or are too long", () => {
   expectCode({ github_url: "/john" }, "INVALID_URL");
   expectCode({ gitlab_url: "not a url" }, "INVALID_URL");
   expectCode({ linkedin_url: `https://linkedin.com/in/${"a".repeat(2048)}` }, "INVALID_URL");
+  expectCode({ daily_dev_url: "/john" }, "INVALID_URL");
 });
 
 test("rejects an invalid remove_image flag", () => {

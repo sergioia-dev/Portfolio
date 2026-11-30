@@ -44,6 +44,7 @@ import UserRepository from "./module/users/repository/user.repository";
 import { userRouter } from "./module/users/routes/user.routes";
 import UserService from "./module/users/service/user.service";
 import dataSource from "./shared/database/data-source";
+import environment from "./shared/security/configuration/environment";
 import Jwt from "./shared/security/jwt/jwt";
 import { requestLimiter, speedLimiter } from "./shared/security/rate-limiting/limiter";
 
@@ -94,7 +95,7 @@ const commentController = new CommentController(
 
 app.use(
   cors({
-    origin: ["https://portfoliofrontend-dkvq0mq5j-k1s-projects-ff94b943.vercel.app"],
+    origin: environment.ALLOWED_ORIGINS,
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,

@@ -1,0 +1,256 @@
+.staticAside {
+  grid-area: aside;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  align-self: start;
+  box-sizing: border-box;
+  margin: 2rem;
+  padding-top: 1rem;
+}
+
+.staticAside .asideLinks {
+  padding: 0;
+}
+
+.staticAside .buttonController {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+}
+
+.staticAside .logout {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.4rem 0.8rem;
+  background-color: var(--base-secondary-clr);
+  color: var(--text-clr);
+  border: 2px solid var(--border-secondary-clr);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.staticAside .logout:hover,
+.staticAside .logout:focus-visible {
+  border-color: var(--hover-clr);
+}
+
+.staticAside .photo {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 250px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: var(--border-secondary-clr) 2px solid;
+  border-radius: 0.3rem;
+  margin-bottom: 2rem;
+}
+
+.staticAside .skeletonPhoto {
+  width: 100%;
+  max-width: 250px;
+  aspect-ratio: 1;
+  border-radius: 0.3rem;
+  margin-bottom: 2rem;
+  background-color: var(--base-secondary-clr);
+}
+
+.staticAside .skeletonName {
+  height: 2.5rem;
+  width: 14rem;
+  border-radius: 5px;
+  background-color: var(--base-secondary-clr);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .staticAside .skeletonPhoto,
+  .staticAside .skeletonName {
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.staticAside li {
+  list-style: none;
+  font-size: 1.8rem;
+  margin: 2.5rem 0;
+  font-weight: 700;
+}
+
+.staticAside li:hover {
+  color: var(--text-secondary-clr);
+}
+
+.staticAside h1 {
+  font-size: 1.8rem;
+}
+
+.staticAside h3 {
+  margin: 2rem 1rem;
+  color: var(--text-secondary-clr);
+}
+
+.staticAside a {
+  text-decoration: none;
+  color: var(--text-clr);
+}
+
+.staticAside a:hover {
+  color: var(--border-secondary-clr);
+}
+
+.staticAside .iconsContainer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 6rem;
+}
+
+.staticAside .iconsContainer .icon {
+  display: inline-block;
+  height: 35px;
+  width: 35px;
+  background-color: currentColor;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
+.staticAside button {
+  color: var(--text-clr);
+  background-color: var(--base-secondary-clr);
+  border: var(--border-secondary-clr) 2px solid;
+  padding: 0.5rem 3rem;
+  border-radius: 5px;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  height: 40px;
+  width: 200px;
+}
+
+.staticAside button:hover {
+  background-color: var(--hover-clr);
+}
+
+.staticAside .loginButton {
+  width: 210px;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0.25rem 1rem;
+  font-size: 0.85rem;
+  margin: 3rem 0 1rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.staticAside select {
+  color: var(--text-clr);
+  background-color: var(--base-secondary-clr);
+  border: var(--border-secondary-clr) 2px solid;
+  padding: 0.2rem 0.2rem;
+  border-radius: 5px;
+  height: 40px;
+  box-sizing: border-box;
+  width: 100px;
+  font-size: 0.85rem;
+  display: flex;
+  text-align: center;
+}
+
+.staticAside select:hover {
+  background-color: var(--hover-clr);
+}
+
+@media (max-width: 1024px) {
+  .staticAside {
+    position: static;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    order: 1;
+    align-self: center;
+    width: 100%;
+  }
+
+  .staticAside .asideLinks {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    width: 100%;
+    gap: 0.5rem;
+  }
+
+  .staticAside h1 {
+    font-size: 1.5rem;
+  }
+
+  .staticAside h3 {
+    font-size: 1.2rem;
+  }
+
+  .staticAside li {
+    font-size: 1.5rem;
+    margin: 2rem 0;
+  }
+
+  .staticAside .iconsContainer .icon {
+    height: 30px;
+    width: 30px;
+  }
+}
+
+@media (max-width: 768px) {
+  .staticAside {
+    margin: 1rem;
+    padding: 1rem 0;
+  }
+
+  .staticAside .asideLinks {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    width: 100%;
+    gap: 0.5rem;
+  }
+
+  .staticAside h1 {
+    font-size: 1.2rem;
+  }
+
+  .staticAside h3 {
+    font-size: 1rem;
+    margin: 0.5rem 0;
+  }
+
+  .staticAside li {
+    font-size: 1.2rem;
+    margin: 1rem 0;
+  }
+
+  .staticAside .iconsContainer {
+    gap: 0.8rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .staticAside .iconsContainer .icon {
+    height: 25px;
+    width: 25px;
+  }
+
+  .staticAside button {
+    padding: 0.5rem 2rem;
+    font-size: 0.9rem;
+  }
+}

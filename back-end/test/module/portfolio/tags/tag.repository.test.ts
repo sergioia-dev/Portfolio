@@ -11,6 +11,8 @@ const USER_ID = "6c1e9a1e-3b1e-4a1e-9a1e-2f1c9f2e0c3b";
 const createRepositories = () => {
   const tag = {
     findOne: jest.fn(),
+    find: jest.fn(),
+    count: jest.fn(),
     findAndCount: jest.fn(),
     create: jest.fn((input: unknown) => input),
     save: jest.fn(async (input: unknown) => input),
@@ -34,8 +36,10 @@ const createRepositories = () => {
     [Project.name]: project,
     [Article.name]: article,
   };
+  const manager = { update: jest.fn(async () => ({ affected: 1 })) };
+  const transaction = jest.fn(async (run: (manager: unknown) => Promise<unknown>) => run(manager));
   const getRepository = jest.fn((entity: { name: string }) => repositories[entity.name]);
-  const dataSource = { getRepository } as unknown as DataSource;
+  const dataSource = { getRepository, transaction } as unknown as DataSource;
 
   return {
     repository: new TagRepository(dataSource),
@@ -45,6 +49,8 @@ const createRepositories = () => {
     article,
     articleQuery,
     getRepository,
+    manager,
+    transaction,
   };
 };
 
@@ -80,7 +86,15 @@ test("findByUserAndName excludes the tag being updated", async () => {
 
 test("create saves a new tag", async () => {
   const { repository, tag } = createRepositories();
-  const input = { id: TAG_ID, name: "React", filterable: true, imageUrl: null, userId: USER_ID };
+  const input = {
+    id: TAG_ID,
+    name: "React",
+    filterable: true,
+    docsUrl: null,
+    imageUrl: null,
+    userId: USER_ID,
+    order: 0,
+  };
 
   await expect(repository.create(input)).resolves.toEqual(input);
   expect(tag.create).toHaveBeenCalledWith(input);
@@ -89,7 +103,12 @@ test("create saves a new tag", async () => {
 
 test("saveFields updates the given columns", async () => {
   const { repository, tag } = createRepositories();
-  const changes = { name: "Vue", filterable: false, imageUrl: null };
+  const changes = {
+    name: "Vue",
+    filterable: false,
+    docsUrl: "https://docs.example.com/vue",
+    imageUrl: null,
+  };
 
   await repository.saveFields(TAG_ID, changes);
 
@@ -109,24 +128,34 @@ test("findPage filters, orders and paginates", async () => {
   tag.findAndCount.mockResolvedValue([[{ id: TAG_ID }], 1]);
 
   await expect(
-    repository.findPage(USER_ID, { filterable: false, limit: 5, page: 3 }),
+    repository.findPage(USER_ID, { filterable: true, image: true, docs: true, limit: 5, page: 3 }),
   ).resolves.toEqual({
     items: [{ id: TAG_ID }],
     total: 1,
   });
-  expect(tag.findAndCount).toHaveBeenCalledWith({
-    where: { userId: USER_ID, filterable: false },
-    order: { name: "ASC", id: "ASC" },
-    skip: 10,
-    take: 5,
+  const options = tag.findAndCount.mock.calls[0][0];
+  expect(options.where).toEqual({
+    userId: USER_ID,
+    filterable: true,
+    imageUrl: expect.objectContaining({ _type: "not" }),
+    docsUrl: expect.objectContaining({ _type: "not" }),
   });
+  expect(options.order).toEqual({ order: "ASC", name: "ASC" });
+  expect(options.skip).toBe(10);
+  expect(options.take).toBe(5);
 });
 
-test("findPage omits the filterable filter when null", async () => {
+test("findPage only restricts for true switches", async () => {
   const { repository, tag } = createRepositories();
   tag.findAndCount.mockResolvedValue([[], 0]);
 
-  await repository.findPage(USER_ID, { filterable: null, limit: 20, page: 1 });
+  await repository.findPage(USER_ID, {
+    filterable: null,
+    image: null,
+    docs: null,
+    limit: 20,
+    page: 1,
+  });
 
   expect(tag.findAndCount.mock.calls[0][0].where).toEqual({ userId: USER_ID });
 });
@@ -136,7 +165,10 @@ test("findOneForUser scopes by user and id", async () => {
   tag.findOne.mockResolvedValue({ id: TAG_ID });
 
   await expect(repository.findOneForUser(USER_ID, TAG_ID)).resolves.toEqual({ id: TAG_ID });
-  expect(tag.findOne).toHaveBeenCalledWith({ where: { id: TAG_ID, userId: USER_ID } });
+  expect(tag.findOne).toHaveBeenCalledWith({
+    where: { id: TAG_ID, userId: USER_ID },
+    order: { order: "ASC", name: "ASC" },
+  });
 });
 
 test("findUser loads the user", async () => {
@@ -161,4 +193,44 @@ test("countUsages sums project and active article links", async () => {
   expect(articleQuery.where).toHaveBeenCalledWith("article.isDeleted = :isDeleted", {
     isDeleted: false,
   });
+});
+
+test("findByUser returns the user's tags in display order", async () => {
+  const { repository, tag } = createRepositories();
+  tag.find.mockResolvedValue([{ id: TAG_ID }]);
+
+  await expect(repository.findByUser(USER_ID)).resolves.toEqual([{ id: TAG_ID }]);
+  expect(tag.find).toHaveBeenCalledWith({
+    where: { userId: USER_ID },
+    order: { order: "ASC", name: "ASC" },
+  });
+});
+
+test("countByUser counts the user's tags", async () => {
+  const { repository, tag } = createRepositories();
+  tag.count.mockResolvedValue(4);
+
+  await expect(repository.countByUser(USER_ID)).resolves.toBe(4);
+  expect(tag.count).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+});
+
+test("renumber writes 1-based positions in one transaction", async () => {
+  const { repository, manager, transaction } = createRepositories();
+  const otherId = "9b1e3a1e-3b1e-4a1e-9a1e-2f1c9f2e0c3b";
+
+  await repository.renumber(USER_ID, [TAG_ID, otherId]);
+
+  expect(transaction).toHaveBeenCalledTimes(1);
+  expect(manager.update).toHaveBeenNthCalledWith(
+    1,
+    Tag,
+    { id: TAG_ID, userId: USER_ID },
+    { order: 1 },
+  );
+  expect(manager.update).toHaveBeenNthCalledWith(
+    2,
+    Tag,
+    { id: otherId, userId: USER_ID },
+    { order: 2 },
+  );
 });

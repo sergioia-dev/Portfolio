@@ -23,6 +23,7 @@ const project = (overrides: Record<string, unknown> = {}) => ({
   userId: USER_ID,
   repositoryUrl: "https://github.com/user/repo",
   websiteUrl: "https://example.com",
+  order: 1,
   tags: [TAG],
   translations: [
     { id: PROJECT_ID, languageId: "language-en", title: "Title", description: "Description" },
@@ -41,6 +42,8 @@ const createRepository = () => ({
   saveTranslations: jest.fn().mockResolvedValue(undefined),
   saveTags: jest.fn().mockResolvedValue(undefined),
   hardDelete: jest.fn().mockResolvedValue(undefined),
+  findOrderedIds: jest.fn().mockResolvedValue([]),
+  renumber: jest.fn().mockResolvedValue(undefined),
   findReadOne: jest.fn().mockResolvedValue(project()),
   findReadPage: jest.fn().mockResolvedValue({ items: [project()], total: 1 }),
 });
@@ -77,7 +80,17 @@ test("create stores the project, its tags and its translations", async () => {
       { languageId: "language-en", title: "Title", description: "Description" },
       { languageId: "language-es", title: "Titulo", description: "Descripcion" },
     ],
+    order: 1,
   });
+});
+
+test("create appends the new project after the existing ones", async () => {
+  const { service, repository } = buildService();
+  repository.findOrderedIds.mockResolvedValue(["first", "second"]);
+
+  await service.create(USER_ID, body());
+
+  expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ order: 3 }));
 });
 
 test("create rejects an invalid body without writing", async () => {
@@ -188,6 +201,31 @@ test("remove hard deletes the project", async () => {
 
   await expect(service.remove(USER_ID, PROJECT_ID)).resolves.toBeUndefined();
   expect(repository.hardDelete).toHaveBeenCalledWith(PROJECT_ID);
+  expect(repository.findOrderedIds).toHaveBeenCalledWith(USER_ID);
+  expect(repository.renumber).toHaveBeenCalledWith(USER_ID, []);
+});
+
+test("reorder renumbers the listed ids and keeps the rest after them", async () => {
+  const { service, repository } = buildService();
+  const SECOND_ID = "9a1e3b1e-3a1e-4a1e-9a1e-2f1c9f2e0c3b";
+  repository.findOrderedIds.mockResolvedValue([PROJECT_ID, SECOND_ID]);
+
+  await expect(service.reorder(USER_ID, { ids: [SECOND_ID] })).resolves.toBeUndefined();
+  expect(repository.renumber).toHaveBeenCalledWith(USER_ID, [SECOND_ID, PROJECT_ID]);
+});
+
+test("reorder reports MSG-10 when an id is missing or foreign", async () => {
+  const { service, repository } = buildService();
+  const FOREIGN_ID = "9a1e3b1e-3a1e-4a1e-9a1e-2f1c9f2e0c3b";
+
+  await expect(service.reorder(USER_ID, { ids: [FOREIGN_ID] })).rejects.toMatchObject({
+    code: "MSG-10",
+  });
+  await expect(service.reorder(USER_ID, {})).rejects.toMatchObject({ code: "MISSING_FIELD" });
+  await expect(service.reorder(USER_ID, { ids: [] })).rejects.toMatchObject({
+    code: "INVALID_FIELD",
+  });
+  expect(repository.renumber).not.toHaveBeenCalled();
 });
 
 test("remove reports MSG-10 for a missing or foreign project", async () => {
@@ -209,6 +247,7 @@ test("list returns the page and its metadata", async () => {
         website_url: "https://example.com",
         tags: [{ id: TAG_ID, name: "TypeScript" }],
         translation: { language: "EN", title: "Title", description: "Description" },
+        order: 1,
       },
     ],
     meta: {
@@ -294,6 +333,7 @@ test("get returns one project in the requested language", async () => {
     website_url: "https://example.com",
     tags: [{ id: TAG_ID, name: "TypeScript" }],
     translation: { language: "ES", title: "Titulo", description: "Descripcion" },
+    order: 1,
   });
   expect(repository.findReadOne).toHaveBeenCalledWith(USER_ID, PROJECT_ID, "language-es");
 });

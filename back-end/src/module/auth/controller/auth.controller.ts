@@ -26,6 +26,10 @@ const COOKIE_OPTIONS: CookieOptions = {
   path: "/",
 };
 
+export const PERMISSIONS_COOKIE = "permissions";
+export const USERNAME_COOKIE = "username";
+export const SESSION_COOKIE_OPTIONS: CookieOptions = { ...COOKIE_OPTIONS, httpOnly: false };
+
 const readCookie = (request: Request, name: string): string | null =>
   ((request.cookies as Record<string, string> | undefined)?.[name] as string | undefined) ?? null;
 
@@ -101,9 +105,13 @@ export default class AuthController {
 
   login: RequestHandler = async (request, response) => {
     try {
-      const { user, accessToken, refreshToken } = await this.service.login(request.body);
+      const { user, accessToken, refreshToken, permissions } = await this.service.login(
+        request.body,
+      );
       response.cookie("accessToken", accessToken, COOKIE_OPTIONS);
       response.cookie("refreshToken", refreshToken, COOKIE_OPTIONS);
+      response.cookie(PERMISSIONS_COOKIE, permissions.join(","), SESSION_COOKIE_OPTIONS);
+      response.cookie(USERNAME_COOKIE, user.username ?? user.email ?? "", SESSION_COOKIE_OPTIONS);
       response.status(200).json(user);
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
@@ -123,6 +131,8 @@ export default class AuthController {
   logout: RequestHandler = (_request, response) => {
     response.clearCookie("accessToken", { path: "/" });
     response.clearCookie("refreshToken", { path: "/" });
+    response.clearCookie(PERMISSIONS_COOKIE, { path: "/" });
+    response.clearCookie(USERNAME_COOKIE, { path: "/" });
     response.status(200).json({ success: true });
   };
 }

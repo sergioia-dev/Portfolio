@@ -1,16 +1,11 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from "typeorm";
+import { Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryColumn } from "typeorm";
 import User from "../user/user.entity";
+import CertificationTranslation from "./certification_translation.entity";
 
-@Entity({ name: "certifications" })
+@Entity({ name: "certifications_id" })
 export default class Certification {
   @PrimaryColumn("uuid")
   id!: string;
-
-  @Column({ type: "varchar", length: 150 })
-  title!: string;
-
-  @Column({ type: "varchar", length: 1000 })
-  description!: string;
 
   @Column({ name: "document_url", type: "varchar", length: 2048 })
   documentUrl!: string;
@@ -21,4 +16,10 @@ export default class Certification {
   @ManyToOne(() => User, { nullable: false, onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user!: User;
+
+  @OneToMany(
+    () => CertificationTranslation,
+    (translation) => translation.certification,
+  )
+  translations!: CertificationTranslation[];
 }

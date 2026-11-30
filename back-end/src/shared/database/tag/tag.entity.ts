@@ -20,8 +20,14 @@ export default class Tag {
   @Column({ type: "boolean", default: true })
   filterable!: boolean;
 
+  @Column({ name: "tag_order", type: "integer", default: 0 })
+  order!: number;
+
   @Column({ name: "image_url", type: "varchar", length: 2048, nullable: true })
   imageUrl!: string | null;
+
+  @Column({ name: "docs_url", type: "varchar", length: 2048, nullable: true })
+  docsUrl!: string | null;
 
   @Column({ name: "user_id", type: "uuid" })
   userId!: string;

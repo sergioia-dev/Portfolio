@@ -26,7 +26,11 @@ export interface ProjectInput {
   translations: TranslationInput[];
 }
 
-export type SortOption = "title_asc";
+export type SortOption = "title_asc" | "order_asc";
+
+export interface OrderInput {
+  ids: string[];
+}
 
 export interface ListFilter {
   language: string;
@@ -50,7 +54,8 @@ const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const DEFAULT_PAGE = 1;
 const DEFAULT_SORT: SortOption = "title_asc";
-const SORT_OPTIONS: SortOption[] = ["title_asc"];
+const SORT_OPTIONS: SortOption[] = ["title_asc", "order_asc"];
+const MAX_ORDER_IDS = 200;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const readRecord = (value: unknown): Record<string, unknown> | null =>
@@ -231,6 +236,22 @@ export const validateListPaging = (query: unknown): Validation<ListPaging> => {
     return { error: invalidQueryParam() };
   }
   return { value: { limit, page, sort } };
+};
+
+export const validateOrderIds = (body: unknown): Validation<OrderInput> => {
+  const record = readRecord(body);
+  const ids = record?.ids;
+  if (ids === undefined || ids === null) return { error: missingField() };
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_ORDER_IDS) {
+    return { error: invalidField("ids") };
+  }
+  if (
+    ids.some((id) => typeof id !== "string" || !UUID_PATTERN.test(id)) ||
+    new Set(ids).size !== ids.length
+  ) {
+    return { error: invalidField("ids") };
+  }
+  return { value: { ids: ids as string[] } };
 };
 
 export const validateLanguageQuery = (

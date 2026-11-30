@@ -76,3 +76,15 @@ export const preconditionFailed = (): ExperienceError =>
     412,
     "The experience was modified by another request. Reload and try again.",
   );
+
+export const invalidField = (field: string): ExperienceError =>
+  new ExperienceError("INVALID_FIELD", 400, `Invalid value for field: ${field}.`);
+
+export const invalidImage = (): ExperienceError =>
+  new ExperienceError("INVALID_FORMAT", 400, "Invalid image.");
+
+export const unsupportedMediaType = (): ExperienceError =>
+  new ExperienceError("UNSUPPORTED_MEDIA_TYPE", 415, "Unsupported content type.");
+
+export const tagNotFound = (): ExperienceError =>
+  new ExperienceError("MSG-14", 404, "Tag not found.");

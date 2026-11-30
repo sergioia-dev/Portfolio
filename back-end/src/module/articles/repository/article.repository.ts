@@ -1,4 +1,4 @@
-import type { DataSource, EntityManager, FindOptionsOrder, FindOptionsWhere } from "typeorm";
+import type { DataSource, EntityManager } from "typeorm";
 import { In, Not } from "typeorm";
 import Article from "../../../shared/database/article/article.entity";
 import ArticleTranslation from "../../../shared/database/article/article_translation.entity";
@@ -19,23 +19,29 @@ export interface TranslationFields {
 export interface NewArticle {
   id: string;
   userId: string;
+  imageUrl: string;
   tagIds: string[];
   translations: TranslationFields[];
 }
 
 export interface PageRequest {
   languageId: string;
-  tagId: string | null;
+  tagIds: string[];
+  match: string | null;
   limit: number;
   page: number;
   sort: SortOption;
 }
 
-const ORDER_BY_SORT: Record<SortOption, FindOptionsOrder<Article>> = {
-  updated_at_desc: { translations: { updatedAt: "DESC" }, id: "ASC" },
-  updated_at_asc: { translations: { updatedAt: "ASC" }, id: "ASC" },
-  title_asc: { translations: { title: "ASC" }, id: "ASC" },
+const ORDER_BY_QUERY: Record<SortOption, { column: string; direction: "ASC" | "DESC" }> = {
+  updated_at_desc: { column: "translation.updatedAt", direction: "DESC" },
+  updated_at_asc: { column: "translation.updatedAt", direction: "ASC" },
+  title_asc: { column: "translation.title", direction: "ASC" },
 };
+
+const LIKE_SPECIAL = /[\\%_]/g;
+
+const escapeLike = (value: string): string => value.replace(LIKE_SPECIAL, (char) => `\\${char}`);
 
 export default class ArticleRepository {
   constructor(private readonly dataSource: DataSource) {}
@@ -69,7 +75,9 @@ export default class ArticleRepository {
   async create(input: NewArticle): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       const articles = manager.getRepository(Article);
-      await articles.save(articles.create({ id: input.id, userId: input.userId }));
+      await articles.save(
+        articles.create({ id: input.id, userId: input.userId, imageUrl: input.imageUrl }),
+      );
       await this.saveTranslations(manager, input.id, input.translations);
       if (input.tagIds.length > 0) {
         await articles
@@ -81,11 +89,17 @@ export default class ArticleRepository {
     });
   }
 
-  async update(id: string, translations: TranslationFields[], tagIds: string[]): Promise<void> {
+  async update(
+    id: string,
+    translations: TranslationFields[],
+    tagIds: string[],
+    imageUrl: string,
+  ): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       await this.saveTranslations(manager, id, translations);
 
       const articles = manager.getRepository(Article);
+      await articles.update({ id }, { imageUrl });
       const article = await articles.findOne({ where: { id }, relations: { tags: true } });
       const existingIds = (article?.tags ?? []).map((tag) => tag.id);
       const addIds = tagIds.filter((tagId) => !existingIds.includes(tagId));
@@ -116,21 +130,48 @@ export default class ArticleRepository {
     userId: string,
     request: PageRequest,
   ): Promise<{ items: Article[]; total: number }> {
-    const where: FindOptionsWhere<Article> = {
-      isDeleted: false,
-      user: { id: userId },
-      translations: { languageId: request.languageId },
-    };
-    if (request.tagId !== null) {
-      where.tags = { id: request.tagId };
+    const builder = this.dataSource
+      .getRepository(Article)
+      .createQueryBuilder("article")
+      .innerJoinAndSelect(
+        "article.translations",
+        "translation",
+        "translation.languageId = :languageId",
+        { languageId: request.languageId },
+      )
+      .leftJoinAndSelect("article.tags", "tag")
+      .where("article.isDeleted = false")
+      .andWhere("article.userId = :userId", { userId });
+
+    if (request.match !== null) {
+      builder.andWhere("translation.title ILIKE :match", {
+        match: `%${escapeLike(request.match)}%`,
+      });
     }
-    const [items, total] = await this.dataSource.getRepository(Article).findAndCount({
-      where,
-      relations: { translations: true, tags: true },
-      order: ORDER_BY_SORT[request.sort],
-      skip: (request.page - 1) * request.limit,
-      take: request.limit,
+
+    request.tagIds.forEach((tagId, index) => {
+      const alias = `tag_filter_${index}`;
+      builder.andWhere(
+        `EXISTS (${builder
+          .subQuery()
+          .select("1")
+          .from("article_tags", alias)
+          .where(`"${alias}"."article_id" = article.id`)
+          .andWhere(`"${alias}"."tag_id" = :${alias}`)
+          .getQuery()})`,
+        { [alias]: tagId },
+      );
     });
+
+    const order = ORDER_BY_QUERY[request.sort];
+
+    const [items, total] = await builder
+      .orderBy(order.column, order.direction)
+      .addOrderBy("article.id", "ASC")
+      .skip((request.page - 1) * request.limit)
+      .take(request.limit)
+      .getManyAndCount();
+
     return { items, total };
   }
 

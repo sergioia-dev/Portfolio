@@ -29,6 +29,7 @@ export interface InformationResponse {
   github_url: string | null;
   gitlab_url: string | null;
   linkedin_url: string | null;
+  daily_dev_url: string | null;
   business_email: string | null;
 }
 
@@ -78,6 +79,7 @@ const toResponse = (user: User): UserProfileResponse => ({
         github_url: user.information.githubUrl,
         gitlab_url: user.information.gitlabUrl,
         linkedin_url: user.information.linkedinUrl,
+        daily_dev_url: user.information.dailyDevUrl,
         business_email: user.information.businessEmail,
       }
     : null,

@@ -2,7 +2,7 @@
 
 ## Conventions
 
-- **Content type:** `application/json` for request/response bodies.
+- **Content type:** `application/json` for responses. `POST`/`PUT` on `/portfolio/experiences` take `multipart/form-data` (the body carries an optional image file); a JSON body is rejected with `UNSUPPORTED_MEDIA_TYPE`.
 - **Auth cookies:** `accessToken` and `refreshToken` are set as `HTTPOnly`, `Secure`, `SameSite=Strict` (or `Lax` if cross-site flows are needed), with `Path=/`.
 - **Token lifetimes:** `accessToken` short-lived (e.g. 15 min), `refreshToken` long-lived (e.g. 7 days). *(Values TBD.)*
 - **Uniqueness checks** must be enforced by **DB unique constraints**, not only by a pre-check — a "check then insert" is racy. Pre-checks are for returning friendly error codes; the constraint is the source of truth.
@@ -33,26 +33,30 @@ In this section we are describing the endpoints required for the module also the
 | `language` |  string | required  and must exist in the database|
 | `title` |  string | required|
 | `description` |  string | required|
+| `order` | integer | optional, positive; default is one slot after the current highest |
+| `image` | file | optional SVG or WebP, max 256 KB |
 
 **Body format**
 
-```json
-{
-    "website_url" : "https://www.website.com",
-    "start_date" : "YYYY-MM-DD",
-    "end_date" : "YYYY-MM-DD",
-    "translations" : [
-    {
-    "language" : "one language per entry ("ES", "EN"),
-    "title" :  "",
-    "description" :  "",
-    },
-    ]
-}
+**Body format** (`multipart/form-data`)
+
+| Part | Value |
+|---|---|
+| `website_url`, `start_date`, `end_date`, `order` | plain text fields |
+| `translations` | JSON array, serialized into a single string part |
+| `tag_ids` | JSON array of tag ids, serialized into a single string part |
+| `image` | optional SVG or WebP file part |
+
+```
+curl -X POST http://localhost:5678/portfolio/experiences \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'start_date=2021-03-01' \
+  -F 'translations=[{"language":"ES","title":"Ingeniero de Software","description":"..."}]' \
+  -F 'image=@logo.svg;type=image/svg+xml'
 ```
 
 ### Success
-- **`201 Created`** .
+- **`201 Created`** — body is the created experience, same shape as [Get by ID](#5-get-a-experience-by-id).
 
 ### Errors
 
@@ -70,6 +74,12 @@ In this section we are describing the endpoints required for the module also the
 | `INVALID_TITLE` | `400` | `title` empty/blank or exceeds max lenght|
 | `INVALID_DESCRIPTION` | `400` | `description` empty/blank or exceeds max length  |
 
+| `INVALID_FIELD` | `400` | `order` is not a positive integer |
+| `INVALID_ID` | `400` | A value in `tag_ids` is not a well-formed identifier |
+| `MSG-14` | `400` | A tag in `tag_ids` does not exist or is not owned by the caller |
+| `INVALID_FORMAT` | `400` | `translations` is not a valid JSON array |
+| `UNSUPPORTED_MEDIA_TYPE` | `400` | Request body is not `multipart/form-data` |
+| `INVALID_FORMAT` | `400` | `image` is empty, not an SVG or WebP, or exceeds 256 KB |
 ---
 ## 2. Update a Experience
 
@@ -93,35 +103,32 @@ In this section we are describing the endpoints required for the module also the
 | `start_date` | string | required; `YYYY-MM-DD`, real calendar date |
 | `end_date` | string | optional; `YYYY-MM-DD`, real calendar date; must be ≥ `start_date` |
 | `translations` | array of objects | required; at least one entry; no duplicated `language` |
+| `tag_ids` | array of strings | optional; replaces the full tag set; every id must be owned by the caller |
 | `translations[].language` | string | required; must exist in the languages catalog |
 | `translations[].title` | string | required; non-blank , max 100 chars |
 | `translations[].description` | string | required; non-blank, max 1000 chars |
+| `order` | integer | optional; `null` keeps the current position |
+| `remove_image` | boolean | optional; `"true"` deletes the stored image |
+| `image` | file | optional SVG or WebP, max 256 KB; replaces the stored image |
+| `tag_ids` | array of strings | optional; replaces the full tag set; every id must be owned by the caller |
 
 **Body format**
 
-```json
-{
-  "website_url": "https://www.website.com",
-  "start_date": "2021-03-01",
-  "end_date": "2023-11-30",
-  "translations": [
-    {
-      "language": "ES",
-      "title": "Ingeniero de Software",
-      "description": "Descripción del puesto."
-    },
-    {
-      "language": "EN",
-      "title": "Software Engineer",
-      "description": "Role description."
-    }
-  ]
-}
+**Body format** (`multipart/form-data`) — same parts as [Create](#1-create-a-experience), plus `remove_image`.
+
+```
+curl -X PUT http://localhost:5678/portfolio/experiences/{id} \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'start_date=2021-03-01' \
+  -F 'order=20' \
+  -F 'tag_ids=["7b2c1f9e-0c3b-4a1e-9a1e-3b1e3a1e3a1e"]' \
+  -F 'translations=[{"language":"ES","title":"Ingeniero de Software","description":"..."}]' \
+  -F 'image=@logo.svg;type=image/svg+xml'
 ```
 
 ### Success
 
-- **`200 OK`** 
+- **`200 OK`** — body is the updated experience, same shape as [Get by ID](#5-get-a-experience-by-id).
 
 ### Errors
 
@@ -142,6 +149,12 @@ Evaluated in this order; the first failure is returned.
 | `INVALID_DATE_FORMAT` | `400` | `start_date` / `end_date` not in `YYYY-MM-DD`, or not a real calendar date (e.g. `2024-02-30`) |
 | `INVALID_TITLE` | `400` | `title` is blank or exceeds 120 chars |
 | `INVALID_DESCRIPTION` | `400` | `description` is blank or exceeds 2000 chars |
+| `INVALID_FIELD` | `400` | `order` is not a positive integer |
+| `INVALID_ID` | `400` | A value in `tag_ids` is not a well-formed identifier |
+| `MSG-14` | `400` | A tag in `tag_ids` does not exist or is not owned by the caller |
+| `INVALID_FORMAT` | `400` | `translations` is not a valid JSON array |
+| `UNSUPPORTED_MEDIA_TYPE` | `400` | Request body is not `multipart/form-data` |
+| `INVALID_FORMAT` | `400` | `image` is empty, not an SVG or WebP, or exceeds 256 KB |
 
 
 ## 3. Delete a Experience
@@ -203,7 +216,7 @@ There are no body-validation errors: this endpoint accepts no body.
 | `language` | **yes** | Language code that must exist in the languages catalog. **Required** — it filters the result set, so defaulting to `"EN"` would silently hide rows. |
 | `limit` | no | Page size, integer `1..100`. Default `20`. |
 | `page` | no | 1-based page number, integer `≥ 1`. Default `1`. |
-| `sort` | no | `start_date_desc` (default) \| `start_date_asc`. Ties broken by `id` for stable pagination. |
+| `sort` | no | `start_date_desc` (default) \| `start_date_asc`. `order` ascending is always the primary key of the ordering; ties broken by `id` for stable pagination. |
 
 ### Success
 
@@ -217,6 +230,9 @@ There are no body-validation errors: this endpoint accepts no body.
       "website_url": "https://www.website.com",
       "start_date": "2021-03-01",
       "end_date": "2023-11-30",
+      "image_url": "https://storage.example/experiences/3a7e/9f1c.svg",
+      "order": 10,
+      "tags": [{ "id": "7b2c...", "name": "React" }],
       "translation": {
         "language": "ES",
         "title": "Ingeniero de Software",
@@ -289,6 +305,9 @@ No `limit` / `page` / `sort` — this endpoint returns exactly one object, so `I
   "website_url": "https://www.website.com",
   "start_date": "2021-03-01",
   "end_date": "2023-11-30",
+  "image_url": null,
+  "order": 10,
+  "tags": [{ "id": "7b2c...", "name": "React" }],
   "translation": {
     "language": "ES",
     "title": "Ingeniero de Software",

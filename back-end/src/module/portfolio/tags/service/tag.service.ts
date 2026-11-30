@@ -16,9 +16,12 @@ import {
 } from "../errors/tag.errors";
 import type TagRepository from "../repository/tag.repository";
 import {
+  validateDocsUrl,
   validateFilterable,
   validateImage,
   validateListQuery,
+  validateOrder,
+  validateOrderIds,
   validateRemoveImage,
   validateTagId,
   validateTagName,
@@ -39,6 +42,8 @@ type ListResult = {
   items: Tag[];
   total: number;
   filterable: boolean | null;
+  image: boolean | null;
+  docs: boolean | null;
   limit: number;
   page: number;
 };
@@ -87,10 +92,31 @@ export default class TagService {
     }
   }
 
+  private async placeTag(
+    userId: string,
+    tagId: string,
+    requestedOrder: number | null,
+  ): Promise<number> {
+    const tags = await this.repository.findByUser(userId);
+    const others = tags.filter((tag) => tag.id !== tagId).map((tag) => tag.id);
+    const index = requestedOrder == null ? others.length : requestedOrder - 1;
+    if (index < 0 || index > others.length) {
+      throw invalidField("order");
+    }
+    others.splice(index, 0, tagId);
+    await this.repository.renumber(userId, others);
+    return index + 1;
+  }
+
   async create(userId: string, body: unknown, file?: UploadedImage): Promise<Tag> {
     const name = unwrap(validateTagName(body));
     const filterable = unwrap(validateFilterable(body));
+    const docsUrl = unwrap(validateDocsUrl(body));
+    const order = unwrap(validateOrder(body));
     const image = unwrap(validateImage(file?.buffer));
+    if (order != null && order > (await this.repository.countByUser(userId)) + 1) {
+      throw invalidField("order");
+    }
     if ((await this.repository.findByUserAndName(userId, name)) != null) {
       throw tagNameTaken();
     }
@@ -99,8 +125,17 @@ export default class TagService {
     if (image != null) {
       imageUrl = await this.uploadImage(userId, image);
     }
+    let created: Tag;
     try {
-      return await this.repository.create({ id, name, filterable, imageUrl, userId });
+      created = await this.repository.create({
+        id,
+        name,
+        filterable,
+        docsUrl,
+        imageUrl,
+        userId,
+        order: 0,
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         await this.removeStoredImage(imageUrl);
@@ -108,6 +143,8 @@ export default class TagService {
       }
       throw error;
     }
+    const position = await this.placeTag(userId, id, order);
+    return Object.assign(created, { order: position });
   }
 
   async update(
@@ -123,9 +160,14 @@ export default class TagService {
     }
     const name = unwrap(validateTagName(body));
     const filterable = unwrap(validateFilterable(body, true));
+    const docsUrl = unwrap(validateDocsUrl(body));
+    const order = unwrap(validateOrder(body));
     const removeImage = unwrap(validateRemoveImage(body));
     if (removeImage && file != null) {
       throw invalidField("remove_image");
+    }
+    if (order != null && order > (await this.repository.countByUser(userId))) {
+      throw invalidField("order");
     }
     const image = unwrap(validateImage(file?.buffer));
     if ((await this.repository.findByUserAndName(userId, name, id)) != null) {
@@ -141,8 +183,15 @@ export default class TagService {
     if (removeImage) {
       imageUrl = null;
     }
-    await this.repository.saveFields(id, { name, filterable, imageUrl });
-    return Object.assign(existing, { name, filterable, imageUrl });
+    await this.repository.saveFields(id, { name, filterable, docsUrl, imageUrl });
+    const position = order != null ? await this.placeTag(userId, id, order) : null;
+    return Object.assign(existing, {
+      name,
+      filterable,
+      docsUrl,
+      imageUrl,
+      ...(position != null ? { order: position } : {}),
+    });
   }
 
   async remove(userId: string, id: string): Promise<void> {
@@ -176,5 +225,17 @@ export default class TagService {
       throw tagNotFound();
     }
     return tag;
+  }
+
+  async reorder(userId: string, body: unknown): Promise<void> {
+    const ids = unwrap(validateOrderIds(body));
+    const tags = await this.repository.findByUser(userId);
+    const owned = new Set(tags.map((tag) => tag.id));
+    if (ids.some((id) => !owned.has(id))) {
+      throw tagNotFound();
+    }
+    const listed = new Set(ids);
+    const rest = tags.map((tag) => tag.id).filter((id) => !listed.has(id));
+    await this.repository.renumber(userId, [...ids, ...rest]);
   }
 }

@@ -1,3 +1,4 @@
+import { PassThrough } from "node:stream";
 import type { Request, RequestHandler, Response } from "express";
 import ArticleController, {
   requireFeature,
@@ -14,6 +15,8 @@ const ARTICLE_ID = "2f1c9f2e-0c3b-4a1e-9a1e-3b1e3a1e3a1e";
 const USER_ID = "6c1e9a1e-3b1e-4a1e-9a1e-2f1c9f2e0c3b";
 const TAG_ID = "9a1e3b1e-3a1e-4a1e-9a1e-2f1c9f2e0c3b";
 const UPDATED_AT = new Date("2025-01-01T00:00:00.000Z");
+const IMAGE_URL = "https://cdn.example.com/article.webp";
+const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 ")]);
 
 const TRANSLATION = {
   language: "EN",
@@ -26,6 +29,7 @@ const TRANSLATION = {
 
 const DETAIL = {
   id: ARTICLE_ID,
+  imageUrl: IMAGE_URL,
   tags: [{ id: TAG_ID, name: "TypeScript" }],
   translations: [TRANSLATION],
 };
@@ -44,7 +48,12 @@ const createService = () => ({
   update: jest.fn().mockResolvedValue(DETAIL),
   remove: jest.fn().mockResolvedValue(undefined),
   list: jest.fn().mockResolvedValue({ items: [], meta: {} }),
-  get: jest.fn().mockResolvedValue({ id: ARTICLE_ID, tags: [], translation: TRANSLATION }),
+  get: jest.fn().mockResolvedValue({
+    id: ARTICLE_ID,
+    imageUrl: IMAGE_URL,
+    tags: [],
+    translation: TRANSLATION,
+  }),
 });
 
 const createMessageRepository = () =>
@@ -68,6 +77,41 @@ const call = (handler: RequestHandler, request: Request, response: Response) => 
   return handler(request, response, jest.fn());
 };
 
+const multipartRequest = (content: Buffer) => {
+  const request = new PassThrough() as PassThrough & Record<string, unknown>;
+  request.headers = {
+    "content-type": "multipart/form-data; boundary=----portfolio",
+    "content-length": String(content.length),
+  };
+  request.query = {};
+  request.is = () => "multipart/form-data";
+  request.push(content);
+  request.push(null);
+  return request;
+};
+
+const multipartBody = (parts: Array<{ name: string; value: string }>, file?: Buffer) => {
+  const chunks: Buffer[] = [];
+  for (const part of parts) {
+    chunks.push(
+      Buffer.from(
+        `------portfolio\r\nContent-Disposition: form-data; name="${part.name}"\r\n\r\n${part.value}\r\n`,
+      ),
+    );
+  }
+  if (file) {
+    chunks.push(
+      Buffer.from(
+        '------portfolio\r\nContent-Disposition: form-data; name="image"; filename="image.webp"\r\nContent-Type: image/webp\r\n\r\n',
+      ),
+    );
+    chunks.push(file);
+    chunks.push(Buffer.from("\r\n"));
+  }
+  chunks.push(Buffer.from("------portfolio--\r\n"));
+  return Buffer.concat(chunks);
+};
+
 const buildController = () => {
   const service = createService();
   const messageRepository = createMessageRepository();
@@ -81,14 +125,15 @@ const buildController = () => {
 test("create responds 201 with the serialized detail", async () => {
   const { controller, service } = buildController();
   const response = createResponse();
-  const request = { body: { translations: [] }, userId: USER_ID };
+  const request = { body: { translations: [] }, file: { buffer: WEBP }, userId: USER_ID };
 
   await call(controller.create, request as unknown as Request, response);
 
-  expect(service.create).toHaveBeenCalledWith(USER_ID, request.body);
+  expect(service.create).toHaveBeenCalledWith(USER_ID, request.body, request.file);
   expect(response.status).toHaveBeenCalledWith(201);
   expect(response.json).toHaveBeenCalledWith({
     id: ARTICLE_ID,
+    image_url: IMAGE_URL,
     tags: [{ id: TAG_ID, name: "TypeScript" }],
     translations: [SERIALIZED_TRANSLATION],
   });
@@ -101,6 +146,7 @@ test("update responds 200 with the serialized detail", async () => {
     body: { translations: [] },
     params: { id: ARTICLE_ID },
     headers: { "if-match": "2025-01-01T00:00:00.000Z" },
+    file: { buffer: WEBP },
     userId: USER_ID,
   };
 
@@ -110,6 +156,7 @@ test("update responds 200 with the serialized detail", async () => {
     USER_ID,
     ARTICLE_ID,
     request.body,
+    request.file,
     "2025-01-01T00:00:00.000Z",
   );
   expect(response.status).toHaveBeenCalledWith(200);
@@ -133,6 +180,7 @@ test("list responds 200 with summaries and a public cache header", async () => {
     items: [
       {
         id: ARTICLE_ID,
+        imageUrl: IMAGE_URL,
         tags: [],
         translation: {
           language: "EN",
@@ -156,6 +204,7 @@ test("list responds 200 with summaries and a public cache header", async () => {
     items: [
       {
         id: ARTICLE_ID,
+        image_url: IMAGE_URL,
         tags: [],
         translation: {
           language: "EN",
@@ -341,9 +390,76 @@ test("requireJson responds 415 for another media type", async () => {
   );
 });
 
+test("parseMultipart rejects a non-multipart request with 415", async () => {
+  const { controller } = buildController();
+  const response = createResponse();
+  const next = jest.fn();
+
+  await controller.parseMultipart(
+    { is: () => false, query: {} } as unknown as Request,
+    response as unknown as Response,
+    next,
+  );
+
+  expect(response.status).toHaveBeenCalledWith(415);
+  expect(response.json).toHaveBeenCalledWith(
+    expect.objectContaining({ code: "UNSUPPORTED_MEDIA_TYPE" }),
+  );
+  expect(next).not.toHaveBeenCalled();
+});
+
+test("parseMultipart reads the JSON fields and the image", async () => {
+  const { controller } = buildController();
+  const response = createResponse();
+  const next = jest.fn();
+  const request = multipartRequest(
+    multipartBody(
+      [
+        { name: "translations", value: JSON.stringify([{ language: "en" }]) },
+        { name: "tag_ids", value: JSON.stringify([TAG_ID]) },
+      ],
+      WEBP,
+    ),
+  );
+
+  await controller.parseMultipart(
+    request as unknown as Request,
+    response as unknown as Response,
+    next,
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(next).toHaveBeenCalledWith();
+  expect((request as unknown as { body: { tag_ids: string } }).body.tag_ids).toBe(
+    JSON.stringify([TAG_ID]),
+  );
+  expect((request as unknown as { file: { buffer: Buffer } }).file.buffer).toEqual(WEBP);
+});
+
+test("parseMultipart rejects an oversized image with INVALID_IMAGE", async () => {
+  const { controller } = buildController();
+  const response = createResponse();
+  const next = jest.fn();
+  const request = multipartRequest(multipartBody([], Buffer.alloc(5 * 1024 * 1024 + 1, 1)));
+
+  await controller.parseMultipart(
+    request as unknown as Request,
+    response as unknown as Response,
+    next,
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(response.status).toHaveBeenCalledWith(400);
+  expect(response.json).toHaveBeenCalledWith(expect.objectContaining({ code: "INVALID_IMAGE" }));
+  expect(next).not.toHaveBeenCalled();
+});
+
 test("serializeArticle emits the documented snake case payload", () => {
   expect(serializeArticle(DETAIL)).toEqual({
     id: ARTICLE_ID,
+    image_url: IMAGE_URL,
     tags: [{ id: TAG_ID, name: "TypeScript" }],
     translations: [SERIALIZED_TRANSLATION],
   });

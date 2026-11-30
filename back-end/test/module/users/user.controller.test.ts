@@ -33,6 +33,7 @@ const createResponse = () => {
     json: jest.fn(),
     send: jest.fn(),
     clearCookie: jest.fn(),
+    cookie: jest.fn(),
   };
   response.status.mockReturnValue(response);
   return response;
@@ -113,6 +114,28 @@ test("get returns the public profile by id", async () => {
   expect(response.json).toHaveBeenCalledWith(profile);
 });
 
+test("getMe returns the authenticated user profile", async () => {
+  const { controller, service } = buildController();
+  const response = createResponse();
+  service.getPublicProfile.mockResolvedValue(profile);
+
+  await call(controller.getMe, { userId: USER_ID, query: {} }, response);
+
+  expect(service.getPublicProfile).toHaveBeenCalledWith(USER_ID);
+  expect(response.status).toHaveBeenCalledWith(200);
+  expect(response.json).toHaveBeenCalledWith(profile);
+});
+
+test("getMe rejects a request without an authenticated user", async () => {
+  const { controller, service } = buildController();
+  const response = createResponse();
+
+  await call(controller.getMe, { query: {} }, response);
+
+  expect(service.getPublicProfile).not.toHaveBeenCalled();
+  expect(response.status).toHaveBeenCalledWith(401);
+});
+
 test("get reports a missing profile with 404", async () => {
   const { controller, service, messageRepository } = buildController();
   const response = createResponse();
@@ -135,6 +158,12 @@ test("update passes the body, image and remove_image flag to the service", async
   await call(controller.update, { userId: USER_ID, body, file, query: {} }, response);
 
   expect(service.updateMe).toHaveBeenCalledWith(USER_ID, body, file, true);
+  expect(response.cookie).toHaveBeenCalledWith("username", "john", {
+    httpOnly: false,
+    secure: true,
+    sameSite: "strict",
+    path: "/",
+  });
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith(profile);
 });
@@ -354,5 +383,5 @@ test("the router declares the public profile and authenticated account routes", 
     stack
       .filter((layer) => layer.route)
       .map((layer) => `${Object.keys(layer.route?.methods ?? {})[0]} ${layer.route?.path}`),
-  ).toEqual(["get /:id", "patch /me", "delete /me"]);
+  ).toEqual(["get /me", "get /:id", "patch /me", "delete /me"]);
 });

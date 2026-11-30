@@ -24,6 +24,7 @@ const createService = () => ({
   create: jest.fn().mockResolvedValue(RESPONSE_BODY),
   update: jest.fn().mockResolvedValue(RESPONSE_BODY),
   remove: jest.fn().mockResolvedValue(undefined),
+  reorder: jest.fn().mockResolvedValue(undefined),
   list: jest.fn().mockResolvedValue({ items: [], meta: {} }),
   get: jest.fn().mockResolvedValue(RESPONSE_BODY),
 });
@@ -98,6 +99,18 @@ test("remove responds 204 with an empty body", async () => {
   expect(response.send).toHaveBeenCalledWith();
 });
 
+test("reorder responds 204 with an empty body", async () => {
+  const { controller, service } = buildController();
+  const response = createResponse();
+  const request = { body: { ids: [PROJECT_ID] }, headers: {}, userId: USER_ID };
+
+  await call(controller.reorder, request as unknown as Request, response);
+
+  expect(service.reorder).toHaveBeenCalledWith(USER_ID, { ids: [PROJECT_ID] });
+  expect(response.status).toHaveBeenCalledWith(204);
+  expect(response.send).toHaveBeenCalledWith();
+});
+
 test("list responds 200 with a public cache header", async () => {
   const { controller, service } = buildController();
   const response = createResponse();
@@ -125,7 +138,12 @@ test("get responds 200 with a public cache header", async () => {
 test("write handlers respond 401 without an authenticated user", async () => {
   const { controller, service } = buildController();
 
-  for (const handler of [controller.create, controller.update, controller.remove]) {
+  for (const handler of [
+    controller.create,
+    controller.update,
+    controller.remove,
+    controller.reorder,
+  ]) {
     const response = createResponse();
     const request = { params: { id: PROJECT_ID }, headers: {} };
 
@@ -137,6 +155,7 @@ test("write handlers respond 401 without an authenticated user", async () => {
   expect(service.create).not.toHaveBeenCalled();
   expect(service.update).not.toHaveBeenCalled();
   expect(service.remove).not.toHaveBeenCalled();
+  expect(service.reorder).not.toHaveBeenCalled();
 });
 
 test("errors are localized through the message repository", async () => {
@@ -238,12 +257,14 @@ test("service errors respond with their status on every handler", async () => {
   const error = new ProjectError("MSG-10", 404, "fallback");
   service.update.mockRejectedValue(error);
   service.remove.mockRejectedValue(error);
+  service.reorder.mockRejectedValue(error);
   service.list.mockRejectedValue(error);
   service.get.mockRejectedValue(error);
 
   const requests = [
     [controller.update, { params: { id: PROJECT_ID }, headers: {}, userId: USER_ID }],
     [controller.remove, { params: { id: PROJECT_ID }, headers: {}, userId: USER_ID }],
+    [controller.reorder, { body: { ids: [PROJECT_ID] }, headers: {}, userId: USER_ID }],
     [controller.list, { params: { userId: USER_ID } }],
     [controller.get, { params: { userId: USER_ID, id: PROJECT_ID } }],
   ] as const;
@@ -303,6 +324,7 @@ test("projectRouter declares the authenticated and public routes", () => {
       .map((layer) => `${Object.keys(layer.route?.methods ?? {})[0]} ${layer.route?.path}`),
   ).toEqual([
     "post /portfolio/projects",
+    "put /portfolio/projects/order",
     "put /portfolio/projects/:id",
     "delete /portfolio/projects/:id",
     "get /users/:userId/portfolio/projects",

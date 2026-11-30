@@ -4,6 +4,7 @@ import {
   validateLanguageQuery,
   validateListFilter,
   validateListPaging,
+  validateOrderIds,
   validateProjectBody,
   validateProjectContent,
   validateProjectId,
@@ -230,6 +231,14 @@ test("validateListPaging accepts documented bounds", () => {
   });
 });
 
+test("validateListPaging accepts the order_asc sort", () => {
+  expect(unwrap(validateListPaging({ sort: "order_asc" }))).toEqual({
+    limit: 20,
+    page: 1,
+    sort: "order_asc",
+  });
+});
+
 test("validateListPaging rejects out of range values", () => {
   for (const query of [
     { limit: "0" },
@@ -238,6 +247,7 @@ test("validateListPaging rejects out of range values", () => {
     { page: "0" },
     { page: "1.5" },
     { sort: "name_desc" },
+    { sort: "order_desc" },
     { limit: ["1", "2"] },
   ]) {
     expect(errorCode(validateListPaging(query))).toBe("INVALID_QUERY_PARAM");
@@ -248,4 +258,27 @@ test("validateLanguageQuery requires and resolves the language", () => {
   expect(errorCode(validateLanguageQuery({}, LANGUAGES))).toBe("MISSING_FIELD");
   expect(errorCode(validateLanguageQuery({ language: "fr" }, LANGUAGES))).toBe("MSG-6");
   expect(unwrap(validateLanguageQuery({ language: "en" }, LANGUAGES))).toBe("EN");
+});
+
+test("validateOrderIds requires a unique list of uuids", () => {
+  expect(unwrap(validateOrderIds({ ids: [PROJECT_ID] }))).toEqual({ ids: [PROJECT_ID] });
+  expect(errorCode(validateOrderIds({}))).toBe("MISSING_FIELD");
+  for (const body of [
+    { ids: [] },
+    { ids: "not-an-array" },
+    { ids: [PROJECT_ID, PROJECT_ID] },
+    { ids: ["not-an-id"] },
+    { ids: [TAG_ID, "not-an-id"] },
+  ]) {
+    expect(errorCode(validateOrderIds(body))).toBe("INVALID_FIELD");
+  }
+});
+
+test("validateOrderIds rejects more than two hundred ids", () => {
+  const ids = Array.from(
+    { length: 201 },
+    (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+  );
+  expect(errorCode(validateOrderIds({ ids }))).toBe("INVALID_FIELD");
+  expect(unwrap(validateOrderIds({ ids: ids.slice(0, 200) })).ids).toHaveLength(200);
 });

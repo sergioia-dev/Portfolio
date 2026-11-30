@@ -10,6 +10,8 @@ node_modules/
 # Nix
 result
 .unipi/
-.envrc
 .env
+.envrc
 .direnv/
+.pgdata
+*.tsbuildinfo

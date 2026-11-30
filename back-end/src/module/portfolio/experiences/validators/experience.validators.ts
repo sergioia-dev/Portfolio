@@ -1,10 +1,13 @@
+import { isSvg } from "../../tags/validators/tag.validators";
 import {
   duplicateLanguage,
   ExperienceError,
   invalidDateFormat,
   invalidDateRange,
   invalidDescription,
+  invalidField,
   invalidId,
+  invalidImage,
   invalidQueryParam,
   invalidTitle,
   invalidUrl,
@@ -24,6 +27,7 @@ export interface ExperienceInput {
   startDate: string;
   endDate: string | null;
   translations: TranslationInput[];
+  tagIds: string[];
 }
 
 export type SortOption = "start_date_desc" | "start_date_asc";
@@ -45,6 +49,7 @@ const MAX_LIMIT = 100;
 const DEFAULT_PAGE = 1;
 const DEFAULT_SORT: SortOption = "start_date_desc";
 const SORT_OPTIONS: SortOption[] = ["start_date_desc", "start_date_asc"];
+const MAX_IMAGE_BYTES = 256 * 1024;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -76,13 +81,35 @@ const isAbsoluteUrl = (value: string): boolean => {
   }
 };
 
+const parseEntries = (value: string): unknown => {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+};
+
 const readEntries = (body: unknown): Record<string, unknown>[] | ExperienceError => {
-  const translations = readRecord(body)?.translations;
+  const raw = readRecord(body)?.translations;
+  const translations = typeof raw === "string" ? parseEntries(raw) : raw;
   if (!Array.isArray(translations) || translations.length === 0) return translationsRequired();
   return translations.map((entry) => readRecord(entry) ?? {});
 };
 
 export const isExperienceId = (value: string): boolean => UUID_PATTERN.test(value);
+
+export const validateTagIds = (body: unknown): Validation<string[]> => {
+  const raw = readRecord(body)?.tag_ids;
+  if (raw === undefined || raw === null) return { value: [] };
+  const parsed = typeof raw === "string" ? (raw.trim() === "" ? [] : parseEntries(raw)) : raw;
+  if (parsed === null) return { error: invalidField("tag_ids") };
+  if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== "string")) {
+    return { error: invalidField("tag_ids") };
+  }
+  const ids = [...new Set(parsed.map((entry) => entry.trim()).filter((entry) => entry !== ""))];
+  if (ids.some((id) => !UUID_PATTERN.test(id))) return { error: invalidId() };
+  return { value: ids };
+};
 
 export const validateExperienceBody = (
   body: unknown,
@@ -91,6 +118,8 @@ export const validateExperienceBody = (
   const entries = readEntries(body);
   if (entries instanceof ExperienceError) return { error: entries };
   const record = readRecord(body);
+  const tagIds = validateTagIds(body);
+  if ("error" in tagIds) return { error: tagIds.error };
 
   const languages = entries
     .map((entry) => readString(entry, "language"))
@@ -151,6 +180,7 @@ export const validateExperienceBody = (
         title: titles[index],
         description: descriptions[index],
       })),
+      tagIds: tagIds.value,
     },
   };
 };
@@ -198,4 +228,46 @@ export const validateListQuery = (
 
 export const validateExperienceId = (id: string): void => {
   if (!isExperienceId(id)) throw invalidId();
+};
+
+export interface ValidatedExperienceImage {
+  buffer: Buffer;
+  contentType: "image/svg+xml" | "image/webp";
+}
+
+const isWebp = (data: Buffer): boolean =>
+  data.length >= 12 &&
+  data.toString("ascii", 0, 4) === "RIFF" &&
+  data.toString("ascii", 8, 12) === "WEBP";
+
+export const validateImage = (
+  data: Buffer | undefined,
+): Validation<ValidatedExperienceImage | null> => {
+  if (data === undefined) return { value: null };
+  if (data.length === 0 || data.length > MAX_IMAGE_BYTES) return { error: invalidImage() };
+  if (isSvg(data)) return { value: { buffer: data, contentType: "image/svg+xml" } };
+  if (isWebp(data)) return { value: { buffer: data, contentType: "image/webp" } };
+  return { error: invalidImage() };
+};
+
+export const validateOrderField = (body: unknown): Validation<number | null> => {
+  const raw = readRecord(body)?.order;
+  if (raw === undefined || raw === null || raw === "") return { value: null };
+  const parsed =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^\d+$/.test(raw)
+        ? Number(raw)
+        : Number.NaN;
+  if (!Number.isInteger(parsed) || parsed < 1) return { error: invalidField("order") };
+  return { value: parsed };
+};
+
+export const validateRemoveImageField = (body: unknown): Validation<boolean> => {
+  const raw = readRecord(body)?.remove_image;
+  if (raw === undefined || raw === null || raw === "") return { value: false };
+  if (raw !== "true" && raw !== "false" && raw !== true && raw !== false) {
+    return { error: invalidField("remove_image") };
+  }
+  return { value: raw === "true" || raw === true };
 };

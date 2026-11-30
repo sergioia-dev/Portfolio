@@ -40,7 +40,9 @@ async function createObject(
   contentType?: string,
   contentDisposition?: string,
 ): Promise<string> {
-  await getBucket().file(remotePath).save(data, metadata(contentType, contentDisposition));
+  const object = getBucket().file(remotePath);
+  await object.save(data, metadata(contentType, contentDisposition));
+  await object.makePublic();
   return publicUrl(remotePath);
 }
 
@@ -50,7 +52,9 @@ async function updateObject(
   contentType?: string,
   contentDisposition?: string,
 ): Promise<string> {
-  await getBucket().file(remotePath).save(data, metadata(contentType, contentDisposition));
+  const object = getBucket().file(remotePath);
+  await object.save(data, metadata(contentType, contentDisposition));
+  await object.makePublic();
   return publicUrl(remotePath);
 }
 

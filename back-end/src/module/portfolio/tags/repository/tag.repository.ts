@@ -1,12 +1,18 @@
-import { type DataSource, type FindOptionsWhere, Not, Raw } from "typeorm";
+import { type DataSource, type FindOptionsWhere, IsNull, Not, Raw } from "typeorm";
 import Article from "../../../../shared/database/article/article.entity";
 import Project from "../../../../shared/database/project/project.entity";
 import Tag from "../../../../shared/database/tag/tag.entity";
 import User from "../../../../shared/database/user/user.entity";
 
-type NewTag = Pick<Tag, "id" | "name" | "filterable" | "imageUrl" | "userId">;
-type TagChanges = Partial<Pick<Tag, "name" | "filterable" | "imageUrl">>;
-type PageQuery = { filterable: boolean | null; limit: number; page: number };
+type NewTag = Pick<Tag, "id" | "name" | "filterable" | "imageUrl" | "docsUrl" | "userId" | "order">;
+type TagChanges = Partial<Pick<Tag, "name" | "filterable" | "imageUrl" | "docsUrl">>;
+type PageQuery = {
+  filterable: boolean | null;
+  image: boolean | null;
+  docs: boolean | null;
+  limit: number;
+  page: number;
+};
 
 export default class TagRepository {
   constructor(private readonly dataSource: DataSource) {}
@@ -57,20 +63,48 @@ export default class TagRepository {
 
   async findPage(userId: string, query: PageQuery): Promise<{ items: Tag[]; total: number }> {
     const where: FindOptionsWhere<Tag> = { userId };
-    if (query.filterable != null) {
-      where.filterable = query.filterable;
+    if (query.filterable) {
+      where.filterable = true;
+    }
+    if (query.image) {
+      where.imageUrl = Not(IsNull());
+    }
+    if (query.docs) {
+      where.docsUrl = Not(IsNull());
     }
     const [items, total] = await this.repository.findAndCount({
       where,
-      order: { name: "ASC", id: "ASC" },
+      order: { order: "ASC", name: "ASC" },
       skip: (query.page - 1) * query.limit,
       take: query.limit,
     });
     return { items, total };
   }
 
+  async findByUser(userId: string): Promise<Tag[]> {
+    return this.repository.find({
+      where: { userId },
+      order: { order: "ASC", name: "ASC" },
+    });
+  }
+
+  async countByUser(userId: string): Promise<number> {
+    return this.repository.count({ where: { userId } });
+  }
+
+  async renumber(userId: string, orderedIds: string[]): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      for (const [index, id] of orderedIds.entries()) {
+        await manager.update(Tag, { id, userId }, { order: index + 1 });
+      }
+    });
+  }
+
   async findOneForUser(userId: string, id: string): Promise<Tag | null> {
-    return this.repository.findOne({ where: { id, userId } });
+    return this.repository.findOne({
+      where: { id, userId },
+      order: { order: "ASC", name: "ASC" },
+    });
   }
 
   async findUser(userId: string): Promise<User | null> {

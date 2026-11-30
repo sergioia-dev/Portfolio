@@ -32,6 +32,7 @@
     "github_url": "https://github.com/username",
     "gitlab_url": "https://gitlab.com/username",
     "linkedin_url": "https://www.linkedin.com/in/username",
+    "daily_dev_url": "https://app.daily.dev/username",
     "business_email": "contact@example.com"
   }
 }
@@ -50,7 +51,50 @@ Evaluated in this order; the first failure is returned.
 
 ---
 
-## 2. Update Own Account & Profile Information
+
+## 2. Get Own Account & Profile Information
+
+**Purpose:** Retrieve the authenticated owner's own profile without knowing its identifier. **Authentication is required** — the owner is identified by the session, never by a path parameter. The response is identical to `GET /users/{id}` for the same account, including the `email` privacy fallback and the `information: null` rule.
+
+**Method/Path:** `GET /users/me`
+
+**Semantics:** resolves the user from the access token. Soft-deleted accounts are treated as non-existent (`404 MSG-4`, and their tokens are rejected with `401 UNAUTHORIZED`).
+
+### Success
+
+- **`200 OK`**
+
+```json
+{
+  "id": "01936f8a-7b1c-7d3e-8f2a-1b4c5d6e7f80",
+  "username": "sergio-dev",
+  "email": null,
+  "provider": "LOCAL",
+  "role": "ANY",
+  "information": {
+    "image_url": "https://storage.googleapis.com/{bucket}/users/{id}/{uuid}.png",
+    "full_name": "Sergio Idarraga Aguirre",
+    "phone": "+573001234567",
+    "country": "Colombia",
+    "github_url": "https://github.com/username",
+    "gitlab_url": "https://gitlab.com/username",
+    "linkedin_url": "https://www.linkedin.com/in/username",
+    "daily_dev_url": "https://app.daily.dev/username",
+    "business_email": "contact@example.com"
+  }
+}
+```
+
+### Errors
+
+| Code | HTTP | Condition |
+|---|---|---:|
+| `UNAUTHORIZED` | `401` | Missing, malformed, or expired access token |
+| `MSG-4` | `404` | The authenticated account no longer exists or is soft-deleted |
+
+---
+
+## 3. Update Own Account & Profile Information
 
 **Purpose:** Update the authenticated owner's account attributes (`users`) and/or profile details (`user_information`). Only the user who owns the account can perform this action.
 
@@ -58,7 +102,7 @@ Evaluated in this order; the first failure is returned.
 
 **Semantics:** partial update (`PATCH`) applied atomically within a single database transaction across `users` and `user_information` (sharing the same UUID `id` via a 1:1 relationship, upserting `user_information` if not yet initialized). The request is `multipart/form-data`: text fields carry the account/profile values, the optional `image` part uploads a profile picture, and `remove_image` clears it. Omitted fields retain their current values. A newly uploaded image replaces the previous one (the old stored object is deleted best-effort) and its public URL is written to `image_url`. `remove_image=true` removes the current image and sets `image_url` to `NULL`; it is mutually exclusive with `image`. `username`/`email` uniqueness is enforced by DB unique constraints. Updating `password` hashes the new value with Argon2/bcrypt; if the account uses an external OAuth provider (`provider != LOCAL`), password updates are rejected.
 
-> **Clearing fields:** sending an empty string (`""`) for any nullable profile field — `full_name`, `phone`, `country`, `github_url`, `gitlab_url`, `linkedin_url`, or `business_email` — clears it (sets it to `NULL`).
+> **Clearing fields:** sending an empty string (`""`) for any nullable profile field — `full_name`, `phone`, `country`, `github_url`, `gitlab_url`, `linkedin_url`, `daily_dev_url`, or `business_email` — clears it (sets it to `NULL`).
 
 ### Request body (`multipart/form-data`)
 
@@ -73,6 +117,7 @@ Evaluated in this order; the first failure is returned.
 | `github_url` | text | optional; valid absolute URL, max 2048 chars (`INVALID_URL`) |
 | `gitlab_url` | text | optional; valid absolute URL, max 2048 chars (`INVALID_URL`) |
 | `linkedin_url` | text | optional; valid absolute URL, max 2048 chars (`INVALID_URL`) |
+| `daily_dev_url` | text | optional; valid absolute URL, max 2048 chars (`INVALID_URL`) |
 | `business_email` | text | optional; valid email, max 320 chars (`INVALID_EMAIL`) |
 | `image` | file | optional; JPEG, PNG or WebP, max 5 MB (`INVALID_IMAGE`) |
 | `remove_image` | text | optional; `"true"` or `"false"` (`INVALID_FIELD`); mutually exclusive with `image` |
@@ -117,14 +162,14 @@ Evaluated in this order; the first failure is returned.
 | `MSG-3` | `400` | `password` does not meet the required complexity |
 | `INVALID_NAME` | `400` | `full_name` contains control characters or is blank when provided |
 | `INVALID_FORMAT` | `400` | `phone` is not a valid phone format or exceeds 17 characters |
-| `INVALID_URL` | `400` | `github_url`, `gitlab_url`, or `linkedin_url` is not a valid absolute URL or exceeds 2048 chars |
+| `INVALID_URL` | `400` | `github_url`, `gitlab_url`, `linkedin_url`, or `daily_dev_url` is not a valid absolute URL or exceeds 2048 chars |
 | `INVALID_IMAGE` | `400` | `image` is not a valid JPEG/PNG/WebP or exceeds 5 MB |
 | `MSG-1` | `409` | `username` is already taken by another account |
 | `MSG-2` | `409` | `email` is already registered to another account |
 
 ---
 
-## 3. Soft Delete Own Account
+## 4. Soft Delete Own Account
 
 **Purpose:** Soft delete the authenticated owner's account. Only the user who owns the account can delete it.
 

@@ -13,6 +13,7 @@ export const userRouter = (
   const router = Router();
   const authenticated = requireAuth(jwt, messageRepository, userLookup);
 
+  router.get("/me", authenticated, controller.getMe);
   router.get("/:id", controller.get);
   router.patch("/me", authenticated, controller.parseMultipart, controller.update);
   router.delete("/me", authenticated, controller.remove);

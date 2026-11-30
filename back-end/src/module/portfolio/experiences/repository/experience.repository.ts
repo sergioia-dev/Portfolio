@@ -3,6 +3,7 @@ import { In, Not } from "typeorm";
 import Experience from "../../../../shared/database/experience/experience.entity";
 import ExperienceTranslation from "../../../../shared/database/experience/experience_translation.entity";
 import Language from "../../../../shared/database/language/language.entity";
+import Tag from "../../../../shared/database/tag/tag.entity";
 import User from "../../../../shared/database/user/user.entity";
 import type { SortOption } from "../validators/experience.validators";
 
@@ -10,6 +11,8 @@ export interface ExperienceFields {
   websiteUrl: string | null;
   startDate: string;
   endDate: string | null;
+  imageUrl: string | null;
+  order: number;
 }
 
 export interface TranslationFields {
@@ -32,8 +35,8 @@ export interface PageRequest {
 }
 
 const ORDER_BY_SORT: Record<SortOption, FindOptionsOrder<Experience>> = {
-  start_date_desc: { startDate: "DESC", id: "DESC" },
-  start_date_asc: { startDate: "ASC", id: "ASC" },
+  start_date_desc: { order: "ASC", startDate: "DESC", id: "DESC" },
+  start_date_asc: { order: "ASC", startDate: "ASC", id: "ASC" },
 };
 
 export default class ExperienceRepository {
@@ -50,8 +53,28 @@ export default class ExperienceRepository {
   findById(id: string): Promise<Experience | null> {
     return this.dataSource.getRepository(Experience).findOne({
       where: { id },
-      relations: { translations: true },
+      relations: { translations: true, tags: true },
     });
+  }
+
+  countByUser(userId: string): Promise<number> {
+    return this.dataSource.getRepository(Experience).count({ where: { userId } });
+  }
+
+  async findOrderedIds(userId: string): Promise<string[]> {
+    const experiences = await this.dataSource.getRepository(Experience).find({
+      where: { userId },
+      select: { id: true, order: true },
+      order: { order: "ASC", id: "ASC" },
+    });
+    return experiences.map((experience) => experience.id);
+  }
+
+  async renumber(userId: string, ids: string[]): Promise<void> {
+    const repository = this.dataSource.getRepository(Experience);
+    for (const [index, id] of ids.entries()) {
+      await repository.update({ id, userId }, { order: index + 1 });
+    }
   }
 
   async create(input: NewExperience): Promise<Experience> {
@@ -63,6 +86,8 @@ export default class ExperienceRepository {
         websiteUrl: input.websiteUrl,
         startDate: input.startDate,
         endDate: input.endDate,
+        imageUrl: input.imageUrl,
+        order: input.order,
       }),
     );
     await this.saveTranslations(input.id, input.translations);
@@ -84,6 +109,24 @@ export default class ExperienceRepository {
     });
   }
 
+  findTags(userId: string, ids: string[]): Promise<Tag[]> {
+    return this.dataSource.getRepository(Tag).find({ where: { id: In(ids), userId } });
+  }
+
+  async saveTags(id: string, tagIds: string[]): Promise<void> {
+    const repository = this.dataSource.getRepository(Experience);
+    const experience = await repository.findOne({ where: { id }, relations: { tags: true } });
+    const existingIds = (experience?.tags ?? []).map((tag) => tag.id);
+    const addIds = tagIds.filter((tagId) => !existingIds.includes(tagId));
+    const removeIds = existingIds.filter((tagId) => !tagIds.includes(tagId));
+    if (addIds.length === 0 && removeIds.length === 0) return;
+    await repository
+      .createQueryBuilder()
+      .relation(Experience, "tags")
+      .of(id)
+      .addAndRemove(addIds, removeIds);
+  }
+
   async hardDelete(id: string): Promise<void> {
     await this.dataSource.getRepository(Experience).delete({ id });
   }
@@ -95,7 +138,7 @@ export default class ExperienceRepository {
         user: { id: userId },
         translations: { languageId },
       },
-      relations: { translations: true },
+      relations: { translations: true, tags: true },
     });
   }
 
@@ -108,7 +151,7 @@ export default class ExperienceRepository {
         user: { id: userId },
         translations: { languageId: request.languageId },
       },
-      relations: { translations: true },
+      relations: { translations: true, tags: true },
       order: ORDER_BY_SORT[request.sort],
       skip: (request.page - 1) * request.limit,
       take: request.limit,

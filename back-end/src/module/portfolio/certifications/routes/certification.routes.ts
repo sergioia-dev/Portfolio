@@ -34,8 +34,8 @@ export const certificationRouter = (
     requireFeature("PORTFOLIO_DELETE", messageRepository),
     controller.remove,
   );
-  router.get("/users/:userId/certifications", controller.list);
-  router.get("/users/:userId/certifications/:certificationId", controller.get);
+  router.get("/users/:userId/portfolio/certifications", controller.list);
+  router.get("/users/:userId/portfolio/certifications/:certificationId", controller.get);
 
   return router;
 };

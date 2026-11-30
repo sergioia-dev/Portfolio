@@ -26,6 +26,9 @@ export default class Project {
   @Column({ name: "user_id", type: "uuid" })
   userId!: string;
 
+  @Column({ name: "project_order", type: "int", default: 100 })
+  order!: number;
+
   @ManyToOne(() => User, { nullable: false, onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user!: User;

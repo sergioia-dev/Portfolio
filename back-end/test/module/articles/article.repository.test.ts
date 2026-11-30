@@ -13,6 +13,7 @@ const TAG_ID = "9a1e3b1e-3a1e-4a1e-9a1e-2f1c9f2e0c3b";
 const OTHER_TAG_ID = "b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1";
 const LANGUAGE_ID = "language-en";
 const UPDATED_AT = new Date("2025-01-01T00:00:00.000Z");
+const IMAGE_URL = "https://cdn.example.com/article.webp";
 
 const translation = () => ({
   languageId: LANGUAGE_ID,
@@ -26,11 +27,27 @@ const translation = () => ({
 const createRepositories = () => {
   const add = jest.fn();
   const addAndRemove = jest.fn();
-  const queryBuilder = {
-    relation: jest.fn().mockReturnValue({
-      of: jest.fn().mockReturnValue({ add, addAndRemove }),
-    }),
-  };
+  const queryBuilder: Record<string, jest.Mock> = {};
+  for (const method of [
+    "innerJoinAndSelect",
+    "leftJoinAndSelect",
+    "where",
+    "andWhere",
+    "orderBy",
+    "addOrderBy",
+    "skip",
+    "take",
+    "select",
+    "from",
+    "subQuery",
+  ]) {
+    queryBuilder[method] = jest.fn(() => queryBuilder);
+  }
+  queryBuilder.getQuery = jest.fn(() => "SELECT 1");
+  queryBuilder.getManyAndCount = jest.fn().mockResolvedValue([[{ id: ARTICLE_ID }], 1]);
+  queryBuilder.relation = jest.fn().mockReturnValue({
+    of: jest.fn().mockReturnValue({ add, addAndRemove }),
+  });
   const repositories = {
     [Language.name]: {
       find: jest.fn().mockResolvedValue([{ id: LANGUAGE_ID, name: "EN" }]),
@@ -118,12 +135,17 @@ test("create saves the article, its translations and its tags", async () => {
   await repository.create({
     id: ARTICLE_ID,
     userId: USER_ID,
+    imageUrl: IMAGE_URL,
     tagIds: [TAG_ID],
     translations: [translation()],
   });
 
   const articleRepository = repositories[Article.name];
-  expect(articleRepository.create).toHaveBeenCalledWith({ id: ARTICLE_ID, userId: USER_ID });
+  expect(articleRepository.create).toHaveBeenCalledWith({
+    id: ARTICLE_ID,
+    userId: USER_ID,
+    imageUrl: IMAGE_URL,
+  });
   expect(articleRepository.save).toHaveBeenCalledTimes(1);
   expect(repositories[ArticleTranslation.name].save).toHaveBeenCalledWith([
     { id: ARTICLE_ID, ...translation() },
@@ -141,6 +163,7 @@ test("create stores no tags when the list is empty", async () => {
   await repository.create({
     id: ARTICLE_ID,
     userId: USER_ID,
+    imageUrl: IMAGE_URL,
     tagIds: [],
     translations: [translation()],
   });
@@ -156,11 +179,15 @@ test("update replaces the translations and diffs the tags", async () => {
     tags: [{ id: OTHER_TAG_ID }],
   });
 
-  await repository.update(ARTICLE_ID, [translation()], [TAG_ID]);
+  await repository.update(ARTICLE_ID, [translation()], [TAG_ID], IMAGE_URL);
 
   expect(repositories[ArticleTranslation.name].save).toHaveBeenCalledWith([
     { id: ARTICLE_ID, ...translation() },
   ]);
+  expect(repositories[Article.name].update).toHaveBeenCalledWith(
+    { id: ARTICLE_ID },
+    { imageUrl: IMAGE_URL },
+  );
   expect(queryBuilder.relation).toHaveBeenCalledWith(Article, "tags");
   expect(addAndRemove).toHaveBeenCalledWith([TAG_ID], [OTHER_TAG_ID]);
 });
@@ -172,10 +199,14 @@ test("update skips the tag relation when nothing changed", async () => {
     tags: [{ id: TAG_ID }],
   });
 
-  await repository.update(ARTICLE_ID, [translation()], [TAG_ID]);
+  await repository.update(ARTICLE_ID, [translation()], [TAG_ID], IMAGE_URL);
 
   expect(queryBuilder.relation).not.toHaveBeenCalled();
   expect(addAndRemove).not.toHaveBeenCalled();
+  expect(repositories[Article.name].update).toHaveBeenCalledWith(
+    { id: ARTICLE_ID },
+    { imageUrl: IMAGE_URL },
+  );
 });
 
 test("softDelete flips the deletion flags", async () => {
@@ -206,69 +237,81 @@ test("findReadOne filters by owner, article, language and active state", async (
 });
 
 test("findReadPage pages the active articles of a user in one language", async () => {
-  const { repository, repositories } = createRepositories();
+  const { repository, queryBuilder } = createRepositories();
 
   await expect(
     repository.findReadPage(USER_ID, {
       languageId: LANGUAGE_ID,
-      tagId: null,
+      tagIds: [],
+      match: null,
       limit: 20,
       page: 3,
       sort: "title_asc",
     }),
   ).resolves.toEqual({ items: [{ id: ARTICLE_ID }], total: 1 });
-  expect(repositories[Article.name].findAndCount).toHaveBeenCalledWith({
-    where: {
-      isDeleted: false,
-      user: { id: USER_ID },
-      translations: { languageId: LANGUAGE_ID },
-    },
-    relations: { translations: true, tags: true },
-    order: { translations: { title: "ASC" }, id: "ASC" },
-    skip: 40,
-    take: 20,
+  expect(queryBuilder.innerJoinAndSelect).toHaveBeenCalledWith(
+    "article.translations",
+    "translation",
+    "translation.languageId = :languageId",
+    { languageId: LANGUAGE_ID },
+  );
+  expect(queryBuilder.andWhere).toHaveBeenCalledWith("article.userId = :userId", {
+    userId: USER_ID,
   });
+  expect(queryBuilder.orderBy).toHaveBeenCalledWith("translation.title", "ASC");
+  expect(queryBuilder.skip).toHaveBeenCalledWith(40);
+  expect(queryBuilder.take).toHaveBeenCalledWith(20);
 });
 
-test("findReadPage applies the tag filter", async () => {
-  const { repository, repositories } = createRepositories();
+test("findReadPage requires every selected tag", async () => {
+  const { repository, queryBuilder } = createRepositories();
 
   await repository.findReadPage(USER_ID, {
     languageId: LANGUAGE_ID,
-    tagId: TAG_ID,
+    tagIds: [TAG_ID, OTHER_TAG_ID],
+    match: null,
     limit: 10,
     page: 1,
     sort: "updated_at_desc",
   });
 
-  expect(repositories[Article.name].findAndCount).toHaveBeenCalledWith({
-    where: {
-      isDeleted: false,
-      user: { id: USER_ID },
-      translations: { languageId: LANGUAGE_ID },
-      tags: { id: TAG_ID },
-    },
-    relations: { translations: true, tags: true },
-    order: { translations: { updatedAt: "DESC" }, id: "ASC" },
-    skip: 0,
-    take: 10,
+  const tagFilters = queryBuilder.andWhere.mock.calls.filter(([clause]) =>
+    String(clause).includes("EXISTS"),
+  );
+  expect(tagFilters).toHaveLength(2);
+  expect(tagFilters[0][1]).toEqual({ tag_filter_0: TAG_ID });
+  expect(tagFilters[1][1]).toEqual({ tag_filter_1: OTHER_TAG_ID });
+  expect(queryBuilder.orderBy).toHaveBeenCalledWith("translation.updatedAt", "DESC");
+});
+
+test("findReadPage matches the translated title", async () => {
+  const { repository, queryBuilder } = createRepositories();
+
+  await repository.findReadPage(USER_ID, {
+    languageId: LANGUAGE_ID,
+    tagIds: [],
+    match: "100%_off",
+    limit: 10,
+    page: 1,
+    sort: "updated_at_desc",
+  });
+
+  expect(queryBuilder.andWhere).toHaveBeenCalledWith("translation.title ILIKE :match", {
+    match: "%100\\%\\_off%",
   });
 });
 
 test("findReadPage supports ascending update order", async () => {
-  const { repository, repositories } = createRepositories();
+  const { repository, queryBuilder } = createRepositories();
 
   await repository.findReadPage(USER_ID, {
     languageId: LANGUAGE_ID,
-    tagId: null,
+    tagIds: [],
+    match: null,
     limit: 20,
     page: 1,
     sort: "updated_at_asc",
   });
 
-  expect(repositories[Article.name].findAndCount).toHaveBeenCalledWith(
-    expect.objectContaining({
-      order: { translations: { updatedAt: "ASC" }, id: "ASC" },
-    }),
-  );
+  expect(queryBuilder.orderBy).toHaveBeenCalledWith("translation.updatedAt", "ASC");
 });

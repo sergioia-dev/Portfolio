@@ -31,6 +31,9 @@ export default class UserInformation {
   @Column({ type: "varchar", length: 2048, name: "linkedin_url", nullable: true })
   linkedinUrl!: string | null;
 
+  @Column({ type: "varchar", length: 2048, name: "daily_dev_url", nullable: true })
+  dailyDevUrl!: string | null;
+
   @Column({ type: "varchar", length: 2048, name: "business_email", nullable: true })
   businessEmail!: string | null;
 }

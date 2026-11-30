@@ -18,12 +18,14 @@ export const experienceRouter = (
     "/portfolio/experiences",
     authenticated,
     requireFeature("PORTFOLIO_CREATE", messageRepository),
+    controller.parseMultipart,
     controller.create,
   );
   router.put(
     "/portfolio/experiences/:id",
     authenticated,
     requireFeature("PORTFOLIO_UPDATE", messageRepository),
+    controller.parseMultipart,
     controller.update,
   );
   router.delete(

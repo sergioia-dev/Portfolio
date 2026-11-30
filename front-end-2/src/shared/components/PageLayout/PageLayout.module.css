@@ -1,0 +1,79 @@
+.gridPage {
+  background-color: var(--base-clr);
+  color: var(--text-clr);
+  display: grid;
+  grid-template-columns: 20vw 80vw;
+  grid-template-areas: "aside section";
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.gridPageWithRail {
+  grid-template-columns: 20vw minmax(0, 1fr) 20vw;
+  grid-template-areas: "aside section rail";
+}
+
+.railArea {
+  grid-area: rail;
+  border: 2px solid var(--border-clr);
+  margin: 2rem 2rem 2rem 0;
+  border-radius: 0.3rem;
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+.sectionArea {
+  grid-area: section;
+  border: 2px solid var(--border-clr);
+  margin: 2rem;
+  border-radius: 0.3rem;
+  padding: 2rem;
+  height: auto;
+  overflow-y: auto;
+}
+
+
+.singlePage {
+  background-color: var(--base-clr);
+  color: var(--text-clr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 2rem;
+}
+
+.singlePage .sectionArea {
+  border: none;
+}
+@media (max-width: 1024px) {
+  .gridPage {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sectionArea {
+    order: 2;
+  }
+
+  .railArea {
+    order: 3;
+    margin: 0 2rem 2rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .sectionArea {
+    margin: 1rem;
+    padding: 1rem;
+    border: none;
+  }
+
+  .railArea {
+    margin: 0 1rem 1rem;
+    padding: 1rem;
+    border: none;
+  }
+
+  .singlePage {
+    padding: 1rem;
+  }
+}

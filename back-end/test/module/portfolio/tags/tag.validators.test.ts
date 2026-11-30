@@ -1,8 +1,11 @@
 import {
   isSvg,
+  validateDocsUrl,
   validateFilterable,
   validateImage,
   validateListQuery,
+  validateOrder,
+  validateOrderIds,
   validateRemoveImage,
   validateTagId,
   validateTagName,
@@ -62,15 +65,65 @@ test("ids must be UUIDs", () => {
   expect(readError(validateTagId("not-a-uuid", "user")).message).toContain("user");
 });
 
-test("list query defaults", () => {
+test("order defaults to null and accepts positive integers", () => {
+  expect(validateOrder({})).toEqual({ value: null });
+  expect(validateOrder({ order: null })).toEqual({ value: null });
+  expect(validateOrder({ order: "3" })).toEqual({ value: 3 });
+  expect(validateOrder({ order: 2 })).toEqual({ value: 2 });
+});
+
+test("order rejects non-integers below one", () => {
+  for (const order of ["0", "-1", "abc", "1.5", "", 0, -2, 1.5, true]) {
+    expect(readError(validateOrder({ order }))).toMatchObject({ code: "INVALID_FIELD" });
+  }
+});
+
+test("order ids require a non-empty unique uuid array", () => {
+  expect(readError(validateOrderIds({}))).toMatchObject({ code: "MISSING_FIELD" });
+  expect(readError(validateOrderIds({ ids: null }))).toMatchObject({ code: "MISSING_FIELD" });
+  for (const ids of [
+    [],
+    ["not-a-uuid"],
+    [TAG_ID, TAG_ID],
+    Array.from(
+      { length: 201 },
+      (_, index) => `2f1c9f2e-0c3b-4a1e-9a1e-${String(index).padStart(12, "0")}`,
+    ),
+  ]) {
+    expect(readError(validateOrderIds({ ids }))).toMatchObject({ code: "INVALID_FIELD" });
+  }
+  expect(validateOrderIds({ ids: [TAG_ID] })).toEqual({ value: [TAG_ID] });
+});
+
+test("docs_url defaults to null and only accepts absolute urls", () => {
+  expect(validateDocsUrl({})).toEqual({ value: null });
+  expect(validateDocsUrl({ docs_url: "" })).toEqual({ value: null });
+  expect(validateDocsUrl({ docs_url: "   " })).toEqual({ value: null });
+  expect(validateDocsUrl({ docs_url: " https://docs.example.com/tag " })).toEqual({
+    value: "https://docs.example.com/tag",
+  });
+  for (const docs_url of ["docs.example.com", "/docs", "not a url", 42]) {
+    expect(readError(validateDocsUrl({ docs_url }))).toMatchObject({ code: "INVALID_FIELD" });
+  }
+  expect(
+    readError(validateDocsUrl({ docs_url: `https://example.com/${"a".repeat(2048)}` })),
+  ).toMatchObject({ code: "INVALID_FIELD" });
+});
+
+test("list query defaults to no restriction", () => {
   expect(validateListQuery(undefined)).toEqual({
-    value: { filterable: null, limit: 20, page: 1 },
+    value: { filterable: null, image: null, docs: null, limit: 20, page: 1 },
+  });
+  expect(validateListQuery({ filterable: "false", image: "false", docs: "false" })).toEqual({
+    value: { filterable: null, image: null, docs: null, limit: 20, page: 1 },
   });
 });
 
-test("list query parses filterable, limit and page", () => {
-  expect(validateListQuery({ filterable: "false", limit: "5", page: "2" })).toEqual({
-    value: { filterable: false, limit: 5, page: 2 },
+test("list query parses switches, limit and page", () => {
+  expect(
+    validateListQuery({ filterable: "true", image: "true", docs: "true", limit: "5", page: "2" }),
+  ).toEqual({
+    value: { filterable: true, image: true, docs: true, limit: 5, page: 2 },
   });
 });
 
@@ -82,6 +135,8 @@ test("list query rejects invalid values", () => {
     { page: "0" },
     { page: "1.5" },
     { filterable: "all" },
+    { image: "yes" },
+    { docs: "1" },
   ]) {
     expect(readError(validateListQuery(query))).toMatchObject({ code: "INVALID_QUERY_PARAM" });
   }

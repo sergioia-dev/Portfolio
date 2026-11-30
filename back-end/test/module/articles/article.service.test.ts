@@ -1,6 +1,7 @@
 import type ArticleRepository from "../../../src/module/articles/repository/article.repository";
 import type { TranslationFields } from "../../../src/module/articles/repository/article.repository";
 import ArticleService, {
+  type ArticleImageStorage,
   renderMarkdown,
 } from "../../../src/module/articles/service/article.service";
 import type Article from "../../../src/shared/database/article/article.entity";
@@ -14,6 +15,11 @@ const TAG_ID = "1e3a1e3b-1e3a-4a1e-9a1e-2f1c9f2e0c3b";
 const LANGUAGE_EN_ID = "language-en";
 const LANGUAGE_ES_ID = "language-es";
 const UPDATED_AT = new Date("2025-01-01T00:00:00.000Z");
+const IMAGE_URL = "https://cdn.example.com/old.webp";
+const NEW_IMAGE_URL = "https://cdn.example.com/new.webp";
+const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 ")]);
+const NOT_IMAGE = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(16)]);
 
 const tag = (id: string, name: string): Tag => ({ id, name }) as unknown as Tag;
 const languages = (): Language[] =>
@@ -36,11 +42,13 @@ const article = (
     tags?: Tag[];
     isDeleted?: boolean;
     userId?: string;
+    imageUrl?: string;
   } = {},
 ): Article =>
   ({
     id: ARTICLE_ID,
     userId: USER_ID,
+    imageUrl: IMAGE_URL,
     isDeleted: false,
     deletedAt: null,
     tags: [tag(TAG_ID, "typescript")],
@@ -73,12 +81,22 @@ const createRepository = () => ({
   findReadPage: jest.fn(),
 });
 
+const createStorage = () => ({
+  createObject: jest.fn().mockResolvedValue(IMAGE_URL),
+  deleteObject: jest.fn().mockResolvedValue(undefined),
+});
+
 let repository: ReturnType<typeof createRepository>;
+let storage: ReturnType<typeof createStorage>;
 let service: ArticleService;
 
 beforeEach(() => {
   repository = createRepository();
-  service = new ArticleService(repository as unknown as ArticleRepository);
+  storage = createStorage();
+  service = new ArticleService(
+    repository as unknown as ArticleRepository,
+    storage as unknown as ArticleImageStorage,
+  );
 });
 
 test("renderMarkdown renders markdown and strips unsafe html", () => {
@@ -98,11 +116,12 @@ test("create stores rendered and sanitized translations", async () => {
   repository.create.mockResolvedValue(undefined);
   repository.findById.mockResolvedValue(article());
 
-  const result = await service.create(USER_ID, validBody());
+  const result = await service.create(USER_ID, validBody(), { buffer: WEBP });
 
   expect(repository.create).toHaveBeenCalledWith({
     id: expect.any(String),
     userId: USER_ID,
+    imageUrl: IMAGE_URL,
     tagIds: [TAG_ID],
     translations: [
       expect.objectContaining({
@@ -114,6 +133,7 @@ test("create stores rendered and sanitized translations", async () => {
   });
   expect(result).toEqual({
     id: ARTICLE_ID,
+    imageUrl: IMAGE_URL,
     tags: [{ id: TAG_ID, name: "typescript" }],
     translations: [
       {
@@ -131,16 +151,76 @@ test("create stores rendered and sanitized translations", async () => {
 test("create rejects invalid bodies before loading tags", async () => {
   repository.findLanguages.mockResolvedValue(languages());
 
-  await expect(service.create(USER_ID, {})).rejects.toMatchObject({ code: "MSG-8" });
+  await expect(service.create(USER_ID, {}, { buffer: WEBP })).rejects.toMatchObject({
+    code: "MSG-8",
+  });
   expect(repository.findTags).not.toHaveBeenCalled();
   expect(repository.create).not.toHaveBeenCalled();
+});
+
+test("create requires an image", async () => {
+  await expect(service.create(USER_ID, validBody(), undefined)).rejects.toMatchObject({
+    code: "MISSING_FIELD",
+  });
+  expect(repository.findLanguages).not.toHaveBeenCalled();
+  expect(storage.createObject).not.toHaveBeenCalled();
+});
+
+test("create rejects unsupported image formats", async () => {
+  await expect(service.create(USER_ID, validBody(), { buffer: NOT_IMAGE })).rejects.toMatchObject({
+    code: "INVALID_IMAGE",
+  });
+  expect(storage.createObject).not.toHaveBeenCalled();
+});
+
+test("create stores the image as WebP", async () => {
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.create.mockResolvedValue(undefined);
+  repository.findById.mockResolvedValue(article());
+
+  await service.create(USER_ID, validBody(), { buffer: WEBP });
+
+  expect(storage.createObject).toHaveBeenCalledWith(
+    expect.stringMatching(new RegExp(`^articles/${USER_ID}/[0-9a-f-]+\\.webp$`)),
+    WEBP,
+    "image/webp",
+  );
+});
+
+test("create stores a PNG image with the png extension and content type", async () => {
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.create.mockResolvedValue(undefined);
+  repository.findById.mockResolvedValue(article());
+
+  await service.create(USER_ID, validBody(), { buffer: PNG });
+
+  expect(storage.createObject).toHaveBeenCalledWith(
+    expect.stringMatching(new RegExp(`^articles/${USER_ID}/[0-9a-f-]+\\.png$`)),
+    PNG,
+    "image/png",
+  );
+});
+
+test("create deletes the uploaded image when the transaction fails", async () => {
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.create.mockRejectedValue(new Error("db failure"));
+
+  await expect(service.create(USER_ID, validBody(), { buffer: WEBP })).rejects.toThrow(
+    "db failure",
+  );
+  expect(storage.deleteObject).toHaveBeenCalledWith(IMAGE_URL);
 });
 
 test("create rejects tags the user does not own", async () => {
   repository.findLanguages.mockResolvedValue(languages());
   repository.findTags.mockResolvedValue([]);
 
-  await expect(service.create(USER_ID, validBody())).rejects.toMatchObject({ code: "MSG-14" });
+  await expect(service.create(USER_ID, validBody(), { buffer: WEBP })).rejects.toMatchObject({
+    code: "MSG-14",
+  });
   expect(repository.create).not.toHaveBeenCalled();
 });
 
@@ -149,9 +229,13 @@ test("create rejects invalid content", async () => {
   repository.findTags.mockResolvedValue([]);
 
   await expect(
-    service.create(USER_ID, {
-      translations: [{ ...validBody().translations[0], title: "  " }],
-    }),
+    service.create(
+      USER_ID,
+      {
+        translations: [{ ...validBody().translations[0], title: "  " }],
+      },
+      { buffer: WEBP },
+    ),
   ).rejects.toMatchObject({ code: "INVALID_TITLE" });
 });
 
@@ -161,7 +245,7 @@ test("create fails when the stored article cannot be reloaded", async () => {
   repository.findById.mockResolvedValue(null);
 
   await expect(
-    service.create(USER_ID, { translations: validBody().translations }),
+    service.create(USER_ID, { translations: validBody().translations }, { buffer: WEBP }),
   ).rejects.toMatchObject({ code: "MSG-10" });
 });
 
@@ -185,7 +269,7 @@ test("update replaces tags and translations", async () => {
       },
     ],
   };
-  const result = await service.update(USER_ID, ARTICLE_ID, body, null);
+  const result = await service.update(USER_ID, ARTICLE_ID, body, undefined, null);
 
   expect(repository.update).toHaveBeenCalledWith(
     ARTICLE_ID,
@@ -196,6 +280,7 @@ test("update replaces tags and translations", async () => {
       }),
     ],
     [],
+    IMAGE_URL,
   );
   expect(result.tags).toEqual([]);
 });
@@ -209,20 +294,90 @@ test("update preserves the rendered html of unchanged markdown", async () => {
   repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
   repository.update.mockResolvedValue(undefined);
 
-  await service.update(USER_ID, ARTICLE_ID, validBody(), null);
+  await service.update(USER_ID, ARTICLE_ID, validBody(), undefined, null);
 
   expect(repository.update).toHaveBeenCalledWith(
     ARTICLE_ID,
     [expect.objectContaining({ renderedHtml: "<h1>Stored</h1>", updatedAt: UPDATED_AT })],
     [TAG_ID],
+    IMAGE_URL,
   );
+});
+
+test("update replaces the image and deletes the previous one", async () => {
+  storage.createObject.mockResolvedValue(NEW_IMAGE_URL);
+  repository.findById
+    .mockResolvedValueOnce(article())
+    .mockResolvedValueOnce(article({ imageUrl: NEW_IMAGE_URL }));
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.update.mockResolvedValue(undefined);
+
+  await service.update(USER_ID, ARTICLE_ID, validBody(), { buffer: WEBP }, null);
+
+  expect(storage.createObject).toHaveBeenCalledWith(
+    expect.stringMatching(new RegExp(`^articles/${USER_ID}/[0-9a-f-]+\\.webp$`)),
+    WEBP,
+    "image/webp",
+  );
+  expect(repository.update).toHaveBeenCalledWith(
+    ARTICLE_ID,
+    expect.any(Array),
+    [TAG_ID],
+    NEW_IMAGE_URL,
+  );
+  expect(storage.deleteObject).toHaveBeenCalledWith(IMAGE_URL);
+});
+
+test("update keeps the existing image when no file is provided", async () => {
+  repository.findById.mockResolvedValue(article());
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.update.mockResolvedValue(undefined);
+
+  await service.update(USER_ID, ARTICLE_ID, validBody(), undefined, null);
+
+  expect(storage.createObject).not.toHaveBeenCalled();
+  expect(storage.deleteObject).not.toHaveBeenCalled();
+  expect(repository.update).toHaveBeenCalledWith(
+    ARTICLE_ID,
+    expect.any(Array),
+    [TAG_ID],
+    IMAGE_URL,
+  );
+});
+
+test("update rejects unsupported image formats", async () => {
+  repository.findById.mockResolvedValue(article());
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+
+  await expect(
+    service.update(USER_ID, ARTICLE_ID, validBody(), { buffer: NOT_IMAGE }, null),
+  ).rejects.toMatchObject({ code: "INVALID_IMAGE" });
+  expect(storage.createObject).not.toHaveBeenCalled();
+  expect(repository.update).not.toHaveBeenCalled();
+});
+
+test("update deletes the newly uploaded image when the transaction fails", async () => {
+  storage.createObject.mockResolvedValue(NEW_IMAGE_URL);
+  repository.findById.mockResolvedValue(article());
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.update.mockRejectedValue(new Error("db failure"));
+
+  await expect(
+    service.update(USER_ID, ARTICLE_ID, validBody(), { buffer: WEBP }, null),
+  ).rejects.toThrow("db failure");
+  expect(storage.deleteObject).toHaveBeenCalledWith(NEW_IMAGE_URL);
+  expect(storage.deleteObject).not.toHaveBeenCalledWith(IMAGE_URL);
 });
 
 test("update rejects a stale If-Match value", async () => {
   repository.findById.mockResolvedValue(article());
 
   await expect(
-    service.update(USER_ID, ARTICLE_ID, validBody(), "2000-01-01T00:00:00.000Z"),
+    service.update(USER_ID, ARTICLE_ID, validBody(), undefined, "2000-01-01T00:00:00.000Z"),
   ).rejects.toMatchObject({ code: "MSG-11" });
   expect(repository.update).not.toHaveBeenCalled();
 });
@@ -234,14 +389,16 @@ test("update accepts a matching If-Match value", async () => {
   repository.update.mockResolvedValue(undefined);
 
   await expect(
-    service.update(USER_ID, ARTICLE_ID, validBody(), UPDATED_AT.toISOString()),
+    service.update(USER_ID, ARTICLE_ID, validBody(), undefined, UPDATED_AT.toISOString()),
   ).resolves.toBeDefined();
 });
 
 test("update rejects articles owned by someone else", async () => {
   repository.findById.mockResolvedValue(article({ userId: OTHER_USER_ID }));
 
-  await expect(service.update(USER_ID, ARTICLE_ID, validBody(), null)).rejects.toMatchObject({
+  await expect(
+    service.update(USER_ID, ARTICLE_ID, validBody(), undefined, null),
+  ).rejects.toMatchObject({
     code: "MSG-10",
   });
 });
@@ -249,15 +406,19 @@ test("update rejects articles owned by someone else", async () => {
 test("update rejects missing articles", async () => {
   repository.findById.mockResolvedValue(null);
 
-  await expect(service.update(USER_ID, ARTICLE_ID, validBody(), null)).rejects.toMatchObject({
+  await expect(
+    service.update(USER_ID, ARTICLE_ID, validBody(), undefined, null),
+  ).rejects.toMatchObject({
     code: "MSG-10",
   });
 });
 
 test("update validates the article identifier", async () => {
-  await expect(service.update(USER_ID, "nope", validBody(), null)).rejects.toMatchObject({
-    code: "INVALID_ID",
-  });
+  await expect(service.update(USER_ID, "nope", validBody(), undefined, null)).rejects.toMatchObject(
+    {
+      code: "INVALID_ID",
+    },
+  );
 });
 
 test("remove soft deletes an owned article", async () => {
@@ -305,7 +466,8 @@ test("list returns a page of translated summaries", async () => {
 
   expect(repository.findReadPage).toHaveBeenCalledWith(USER_ID, {
     languageId: LANGUAGE_EN_ID,
-    tagId: null,
+    tagIds: [],
+    match: null,
     limit: 10,
     page: 2,
     sort: "title_asc",
@@ -314,6 +476,7 @@ test("list returns a page of translated summaries", async () => {
     items: [
       {
         id: ARTICLE_ID,
+        imageUrl: IMAGE_URL,
         tags: [{ id: TAG_ID, name: "typescript" }],
         translation: {
           language: "EN",
@@ -345,7 +508,20 @@ test("list filters by an owned tag", async () => {
   expect(repository.findTags).toHaveBeenCalledWith(USER_ID, [TAG_ID]);
   expect(repository.findReadPage).toHaveBeenCalledWith(
     USER_ID,
-    expect.objectContaining({ tagId: TAG_ID }),
+    expect.objectContaining({ tagIds: [TAG_ID], match: null }),
+  );
+});
+
+test("list forwards the title match", async () => {
+  repository.findUser.mockResolvedValue({ id: USER_ID, isDeleted: false });
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findReadPage.mockResolvedValue({ items: [], total: 0 });
+
+  await service.list(USER_ID, { language: "EN", match: "typed" });
+
+  expect(repository.findReadPage).toHaveBeenCalledWith(
+    USER_ID,
+    expect.objectContaining({ tagIds: [], match: "typed" }),
   );
 });
 
@@ -395,6 +571,7 @@ test("get returns the full translation", async () => {
 
   expect(result).toEqual({
     id: ARTICLE_ID,
+    imageUrl: IMAGE_URL,
     tags: [{ id: TAG_ID, name: "typescript" }],
     translation: {
       language: "EN",
@@ -422,6 +599,7 @@ test("get omits raw markdown when only_html is true", async () => {
     renderedHtml: "<h1>Hi</h1>",
     updatedAt: UPDATED_AT,
   });
+  expect(result.imageUrl).toBe(IMAGE_URL);
   expect("rawMarkdown" in result.translation).toBe(false);
 });
 

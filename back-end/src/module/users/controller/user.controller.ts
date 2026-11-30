@@ -1,6 +1,11 @@
 import type { Request, RequestHandler, Response } from "express";
 import multer from "multer";
-import type { AuthenticatedRequest } from "../../auth/controller/auth.controller";
+import {
+  type AuthenticatedRequest,
+  PERMISSIONS_COOKIE,
+  SESSION_COOKIE_OPTIONS,
+  USERNAME_COOKIE,
+} from "../../auth/controller/auth.controller";
 import type MessageRepository from "../../auth/repository/message.repository";
 import { invalidImage, UserError, unauthorized, unsupportedMediaType } from "../errors/user.errors";
 import type UserService from "../service/user.service";
@@ -88,6 +93,15 @@ export default class UserController {
     }
   };
 
+  getMe: RequestHandler = async (request, response) => {
+    try {
+      const profile = await this.service.getPublicProfile(requireUserId(request));
+      response.status(200).json(profile);
+    } catch (error) {
+      await this.sendError(error, readLanguage(request), response);
+    }
+  };
+
   update: RequestHandler = async (request, response) => {
     try {
       const profile = await this.service.updateMe(
@@ -96,6 +110,7 @@ export default class UserController {
         request.file,
         readRemoveImage(request),
       );
+      response.cookie(USERNAME_COOKIE, profile.username ?? "", SESSION_COOKIE_OPTIONS);
       response.status(200).json(profile);
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
@@ -107,6 +122,8 @@ export default class UserController {
       await this.service.deleteMe(requireUserId(request));
       response.clearCookie("accessToken", { path: "/" });
       response.clearCookie("refreshToken", { path: "/" });
+      response.clearCookie(PERMISSIONS_COOKIE, { path: "/" });
+      response.clearCookie(USERNAME_COOKIE, { path: "/" });
       response.status(204).send();
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);

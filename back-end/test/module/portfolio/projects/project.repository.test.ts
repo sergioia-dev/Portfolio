@@ -36,14 +36,19 @@ const createRepositories = () => {
       delete: jest.fn(async () => ({ affected: 2 })),
     },
   };
+  const manager = { update: jest.fn(async () => ({ affected: 1 })) };
   const getRepository = jest.fn((entity: { name: string }) => repositories[entity.name]);
-  const dataSource = { getRepository } as unknown as DataSource;
+  const dataSource = {
+    getRepository,
+    transaction: jest.fn(async (run: (manager: unknown) => Promise<void>) => run(manager)),
+  } as unknown as DataSource;
 
   return {
     repository: new ProjectRepository(dataSource),
     repositories,
     queryBuilder,
     addAndRemove,
+    manager,
   };
 };
 
@@ -91,6 +96,7 @@ test("create saves the project, its translations and its tags", async () => {
     websiteUrl: null,
     tagIds: [TAG_ID],
     translations: [{ languageId: LANGUAGE_ID, title: "Title", description: "Description" }],
+    order: 7,
   });
 
   const projectRepository = repositories[Project.name];
@@ -99,6 +105,7 @@ test("create saves the project, its translations and its tags", async () => {
     userId: USER_ID,
     repositoryUrl: "https://github.com/user/repo",
     websiteUrl: null,
+    order: 7,
   });
   expect(projectRepository.save).toHaveBeenCalledTimes(1);
   expect(repositories[ProjectTranslation.name].save).toHaveBeenCalledWith([
@@ -117,6 +124,7 @@ test("create stores no tags when the list is empty", async () => {
     websiteUrl: null,
     tagIds: [],
     translations: [{ languageId: LANGUAGE_ID, title: "Title", description: "Description" }],
+    order: 1,
   });
 
   expect(addAndRemove).not.toHaveBeenCalled();
@@ -245,5 +253,55 @@ test("findReadPage sorts by the matched title", async () => {
     expect.objectContaining({
       order: { translations: { title: "ASC" }, id: "ASC" },
     }),
+  );
+});
+
+test("findOrderedIds reads the ids of a user by project order", async () => {
+  const { repository, repositories } = createRepositories();
+  repositories[Project.name].find = jest.fn().mockResolvedValue([
+    { id: PROJECT_ID, order: 1 },
+    { id: TAG_ID, order: 2 },
+  ]);
+
+  await expect(repository.findOrderedIds(USER_ID)).resolves.toEqual([PROJECT_ID, TAG_ID]);
+  expect(repositories[Project.name].find).toHaveBeenCalledWith({
+    where: { userId: USER_ID },
+    select: { id: true, order: true },
+    order: { order: "ASC", id: "ASC" },
+  });
+});
+
+test("renumber writes one based positions inside a transaction", async () => {
+  const { repository, manager } = createRepositories();
+
+  await repository.renumber(USER_ID, [TAG_ID, PROJECT_ID]);
+
+  expect(manager.update).toHaveBeenNthCalledWith(
+    1,
+    Project,
+    { id: TAG_ID, userId: USER_ID },
+    { order: 1 },
+  );
+  expect(manager.update).toHaveBeenNthCalledWith(
+    2,
+    Project,
+    { id: PROJECT_ID, userId: USER_ID },
+    { order: 2 },
+  );
+});
+
+test("findReadPage can sort by the project order", async () => {
+  const { repository, repositories } = createRepositories();
+
+  await repository.findReadPage(USER_ID, {
+    languageId: LANGUAGE_ID,
+    tagId: null,
+    limit: 20,
+    page: 1,
+    sort: "order_asc",
+  });
+
+  expect(repositories[Project.name].findAndCount).toHaveBeenCalledWith(
+    expect.objectContaining({ order: { order: "ASC", id: "ASC" } }),
   );
 });

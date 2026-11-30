@@ -5,8 +5,15 @@ import type Article from "../../../shared/database/article/article.entity";
 import type Language from "../../../shared/database/language/language.entity";
 import type Tag from "../../../shared/database/tag/tag.entity";
 import {
+  createObject,
+  deleteObject,
+  objectPathFromUrl,
+} from "../../../shared/object-storage/object_storage";
+import {
   articleNotFound,
+  invalidImage,
   languageNotFound,
+  missingField,
   preconditionFailed,
   tagNotFound,
   userNotFound,
@@ -15,9 +22,12 @@ import type ArticleRepository from "../repository/article.repository";
 import type { TranslationFields } from "../repository/article.repository";
 import type { ArticleInput, ListPaging, TranslationInput } from "../validators/article.validators";
 import {
+  detectImageFormat,
+  parseMultipartFields,
   validateArticleBody,
   validateArticleContent,
   validateArticleId,
+  validateImage,
   validateLanguageQuery,
   validateListFilter,
   validateListPaging,
@@ -48,18 +58,21 @@ export interface ArticleTranslationSummary {
 
 export interface ArticleDetailResponse {
   id: string;
+  imageUrl: string;
   tags: ArticleTagResponse[];
   translations: ArticleTranslationResponse[];
 }
 
 export interface ArticleSummaryResponse {
   id: string;
+  imageUrl: string;
   tags: ArticleTagResponse[];
   translation: ArticleTranslationSummary;
 }
 
 export interface ArticleGetResponse {
   id: string;
+  imageUrl: string;
   tags: ArticleTagResponse[];
   translation: ArticleTranslationResponse | Omit<ArticleTranslationResponse, "rawMarkdown">;
 }
@@ -75,6 +88,15 @@ export interface ArticlePage {
     total_pages: number;
   };
 }
+
+type UploadedImage = { buffer: Buffer };
+
+export interface ArticleImageStorage {
+  createObject: typeof createObject;
+  deleteObject: typeof deleteObject;
+}
+
+const defaultStorage: ArticleImageStorage = { createObject, deleteObject };
 
 const MARKDOWN_TAGS = [
   "h1",
@@ -168,27 +190,45 @@ const toDetail = (article: Article, languages: Language[]): ArticleDetailRespons
   const names = languageNames(languages);
   return {
     id: article.id,
+    imageUrl: article.imageUrl,
     tags: toTags(article.tags),
     translations: article.translations.map((translation) => toTranslation(translation, names)),
   };
 };
 
 export default class ArticleService {
-  constructor(private readonly repository: ArticleRepository) {}
+  constructor(
+    private readonly repository: ArticleRepository,
+    private readonly storage: ArticleImageStorage = defaultStorage,
+  ) {}
 
-  async create(userId: string, body: unknown): Promise<ArticleDetailResponse> {
+  async create(
+    userId: string,
+    body: unknown,
+    file: UploadedImage | undefined,
+  ): Promise<ArticleDetailResponse> {
+    const image = this.readImage(file);
+    if (image === null) throw missingField();
+
     const languages = await this.repository.findLanguages();
     const input = this.parseBody(body, languages);
     const tags = await this.findOwnedTags(userId, input.tagIds);
     validateArticleContent(input);
 
     const id = randomUUID();
-    await this.repository.create({
-      id,
-      userId,
-      tagIds: tags.map((tag) => tag.id),
-      translations: toTranslations(input.translations, languages, []),
-    });
+    const imageUrl = await this.storeImage(userId, image);
+    try {
+      await this.repository.create({
+        id,
+        userId,
+        imageUrl,
+        tagIds: tags.map((tag) => tag.id),
+        translations: toTranslations(input.translations, languages, []),
+      });
+    } catch (error) {
+      await this.removeStoredImage(imageUrl);
+      throw error;
+    }
     const created = await this.repository.findById(id);
     if (created === null) throw articleNotFound();
     return toDetail(created, languages);
@@ -198,6 +238,7 @@ export default class ArticleService {
     userId: string,
     id: string,
     body: unknown,
+    file: UploadedImage | undefined,
     ifMatch: string | null,
   ): Promise<ArticleDetailResponse> {
     validateArticleId(id);
@@ -211,12 +252,23 @@ export default class ArticleService {
     const input = this.parseBody(body, languages);
     const tags = await this.findOwnedTags(userId, input.tagIds);
     validateArticleContent(input);
+    const image = this.readImage(file);
 
-    await this.repository.update(
-      id,
-      toTranslations(input.translations, languages, existing.translations),
-      tags.map((tag) => tag.id),
-    );
+    const previousImageUrl = existing.imageUrl;
+    const imageUrl = image === null ? previousImageUrl : await this.storeImage(userId, image);
+    try {
+      await this.repository.update(
+        id,
+        toTranslations(input.translations, languages, existing.translations),
+        tags.map((tag) => tag.id),
+        imageUrl,
+      );
+    } catch (error) {
+      if (image !== null) await this.removeStoredImage(imageUrl);
+      throw error;
+    }
+    if (image !== null) await this.removeStoredImage(previousImageUrl);
+
     const updated = await this.repository.findById(id);
     if (updated === null) throw articleNotFound();
     return toDetail(updated, languages);
@@ -247,14 +299,12 @@ export default class ArticleService {
     );
     const paging = this.unwrap(validateListPaging(query));
     const language = toLanguage(languages, filter.language);
-    if (filter.tagId !== null) {
-      const tag = await this.repository.findTags(userId, [filter.tagId]);
-      if (tag.length === 0) throw tagNotFound();
-    }
+    await this.findOwnedTags(userId, filter.tagIds);
 
     const page = await this.repository.findReadPage(userId, {
       languageId: language.id,
-      tagId: filter.tagId,
+      tagIds: filter.tagIds,
+      match: filter.match,
       ...paging,
     });
     const names = languageNames(languages);
@@ -296,18 +346,43 @@ export default class ArticleService {
     const { rawMarkdown, ...withoutMarkdown } = response;
     return {
       id: article.id,
+      imageUrl: article.imageUrl,
       tags: toTags(article.tags),
       translation: onlyHtml ? withoutMarkdown : response,
     };
   }
 
   private parseBody(body: unknown, languages: Language[]): ArticleInput {
+    const fields = this.unwrap(parseMultipartFields(body));
     return this.unwrap(
       validateArticleBody(
-        body,
+        fields,
         languages.map(({ name }) => name),
       ),
     );
+  }
+
+  private readImage(file: UploadedImage | undefined): Buffer | null {
+    return this.unwrap(validateImage(file?.buffer));
+  }
+
+  private async storeImage(userId: string, image: Buffer): Promise<string> {
+    const format = detectImageFormat(image);
+    if (format === null) throw invalidImage();
+    return this.storage.createObject(
+      `articles/${userId}/${randomUUID()}.${format.extension}`,
+      image,
+      format.contentType,
+    );
+  }
+
+  private async removeStoredImage(imageUrl: string): Promise<void> {
+    if (!imageUrl) return;
+    try {
+      await this.storage.deleteObject(objectPathFromUrl(imageUrl));
+    } catch (error) {
+      console.error("!!! Error deleting article image :\n", error);
+    }
   }
 
   private unwrap<T>(result: { value: T } | { error: Error }): T {
@@ -334,6 +409,7 @@ export default class ArticleService {
     if (translation === undefined) throw articleNotFound();
     return {
       id: article.id,
+      imageUrl: article.imageUrl,
       tags: toTags(article.tags),
       translation: {
         language: names.get(translation.languageId) ?? "",

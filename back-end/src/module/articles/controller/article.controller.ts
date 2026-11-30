@@ -1,9 +1,11 @@
 import type { Request, RequestHandler, Response } from "express";
+import multer from "multer";
 import type { AuthenticatedRequest } from "../../auth/controller/auth.controller";
 import type MessageRepository from "../../auth/repository/message.repository";
 import {
   ArticleError,
   featureForbidden,
+  invalidImage,
   unauthorized,
   unsupportedMediaType,
 } from "../errors/article.errors";
@@ -22,6 +24,12 @@ type SendError = (
   language: string | undefined,
   response: Response,
 ) => Promise<void>;
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_BYTES },
+}).single("image");
 
 const readLanguage = (request: Request): string | undefined => {
   const language = request.query.language;
@@ -102,18 +110,21 @@ const serializeTranslationSummary = (
 
 export const serializeArticle = (article: ArticleDetailResponse): Record<string, unknown> => ({
   id: article.id,
+  image_url: article.imageUrl,
   tags: serializeTags(article.tags),
   translations: article.translations.map(serializeTranslation),
 });
 
 const serializeSummary = (article: ArticleSummaryResponse): Record<string, unknown> => ({
   id: article.id,
+  image_url: article.imageUrl,
   tags: serializeTags(article.tags),
   translation: serializeTranslationSummary(article.translation),
 });
 
 const serializeGet = (article: ArticleGetResponse): Record<string, unknown> => ({
   id: article.id,
+  image_url: article.imageUrl,
   tags: serializeTags(article.tags),
   translation: serializeTranslation(article.translation),
 });
@@ -128,9 +139,23 @@ export default class ArticleController {
     this.sendError = createSendError(messageRepository);
   }
 
+  parseMultipart: RequestHandler = (request, response, next) => {
+    if (!request.is("multipart/form-data")) {
+      void this.sendError(unsupportedMediaType(), readLanguage(request), response);
+      return;
+    }
+    upload(request, response, (error) => {
+      if (error) {
+        void this.sendError(invalidImage(), readLanguage(request), response);
+        return;
+      }
+      next();
+    });
+  };
+
   create: RequestHandler = async (request, response) => {
     try {
-      const created = await this.service.create(requireUserId(request), request.body);
+      const created = await this.service.create(requireUserId(request), request.body, request.file);
       response.status(201).json(serializeArticle(created));
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
@@ -143,6 +168,7 @@ export default class ArticleController {
         requireUserId(request),
         request.params.id,
         request.body,
+        request.file,
         readIfMatch(request),
       );
       response.status(200).json(serializeArticle(updated));

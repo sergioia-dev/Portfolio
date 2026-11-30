@@ -67,7 +67,7 @@ test("create responds 201 with the new id", async () => {
     response,
   );
 
-  expect(service.create).toHaveBeenCalledWith("user-id", { start_date: "2020-01-01" });
+  expect(service.create).toHaveBeenCalledWith("user-id", { start_date: "2020-01-01" }, undefined);
   expect(response.status).toHaveBeenCalledWith(201);
   expect(response.json).toHaveBeenCalledWith({ id: "experience-id" });
 });
@@ -83,7 +83,7 @@ test("update responds 200 with the id", async () => {
     response,
   );
 
-  expect(service.update).toHaveBeenCalledWith("user-id", "experience-id", {});
+  expect(service.update).toHaveBeenCalledWith("user-id", "experience-id", {}, undefined);
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith({ id: "experience-id" });
 });

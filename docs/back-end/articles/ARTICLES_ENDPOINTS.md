@@ -2,7 +2,7 @@
 
 ## Conventions
 
-- **Content type:** `application/json` for request/response bodies.
+- **Content type:** `application/json` for response bodies; `multipart/form-data` for article create/update request bodies.
 - **Auth cookies:** `accessToken` and `refreshToken` are set as `HTTPOnly`, `Secure`, `SameSite=Strict` (or `Lax` if cross-site flows are needed), with `Path=/`.
 - **Token lifetimes:** `accessToken` short-lived (e.g. 15 min), `refreshToken` long-lived (e.g. 7 days). *(Values TBD.)*
 - **Uniqueness checks** must be enforced by **DB unique constraints**, not only by a pre-check — a "check then insert" is racy. Pre-checks are for returning friendly error codes; the constraint is the source of truth.
@@ -23,41 +23,41 @@ In this section we are describing the endpoints required for the module also the
 **Purpose:** Create a new article for the authenticated user. Only the user who owns the account can create an article, and the user must have the `ARTICLE_CREATE` feature.
 **Method/Path:** `POST /portfolio/articles`
 
-**Semantics:** executed atomically inside a single database transaction. Inserts the parent row into `articles_id` (`user_id` resolved from `accessToken`, `is_deleted = FALSE`, `deleted_at = NULL`), associates tags in `article_tags`, and for each entry in `translations[]` converts `raw_markdown` (received as a UTF-8 JSON string) into sanitized `rendered_html` on the server before inserting into `articles` with `updated_at = CURRENT_TIMESTAMP`. Clients never supply `rendered_html` directly.
+**Semantics:** executed atomically inside a single database transaction. Stores the uploaded image and inserts the parent row into `articles_id` (`user_id` resolved from `accessToken`, `image_url` from the uploaded image, `is_deleted = FALSE`, `deleted_at = NULL`), associates tags in `article_tags`, and for each entry in `translations[]` converts `raw_markdown` (received as a UTF-8 JSON string) into sanitized `rendered_html` on the server before inserting into `articles` with `updated_at = CURRENT_TIMESTAMP`. Clients never supply `rendered_html` directly.
 
 ### Request body
 
+Sent as `multipart/form-data` with two JSON-string parts and one file part.
+
 | Field | Type | Rules |
 |---|---|---|
-| `tag_ids` | array of strings | optional; well-formed UUIDs referencing existing tags in `tags` (`INVALID_ID` / `MSG-14`); duplicates are deduplicated or rejected |
-| `translations` | array of objects | required; at least one entry (`MSG-8`); no duplicated `language` (`MSG-7`) |
+| `image` | file | required; JPEG, PNG or WebP (magic bytes), max 5 MB (`MISSING_FIELD` / `INVALID_IMAGE`) |
+| `tag_ids` | JSON string | optional; array of well-formed UUIDs referencing existing tags in `tags` (`INVALID_ID` / `MSG-14`); duplicates are deduplicated or rejected |
+| `translations` | JSON string | required; array of objects; at least one entry (`MSG-8`); no duplicated `language` (`MSG-7`) |
 | `translations[].language` | string | required; must exist in the languages catalog (`MSG-6`) |
 | `translations[].title` | string | required; non-blank, max 100 chars (`INVALID_TITLE`) |
 | `translations[].description` | string | required; non-blank, max 500 chars (`INVALID_DESCRIPTION`) |
-| `translations[].raw_markdown` | string | required; non-blank Markdown source passed as a JSON string (`MISSING_FIELD` / `INVALID_FIELD`) |
+| `translations[].raw_markdown` | string | required; non-blank Markdown source (`MISSING_FIELD` / `INVALID_FIELD`) |
 
 **Body format**
 
-```json
-{
-  "tag_ids": [
-    "550e8400-e29b-41d4-a716-446655440000"
-  ],
-  "translations": [
-    {
-      "language": "ES",
-      "title": "Pre-renderizado de Markdown en PostgreSQL",
-      "description": "Arquitectura para compilar y cachear artículos técnicos en el backend.",
-      "raw_markdown": "# Introducción\n\nEste artículo explica cómo pre-renderizar **Markdown** a HTML seguro."
-    },
-    {
-      "language": "EN",
-      "title": "Pre-rendering Markdown in PostgreSQL",
-      "description": "Architecture for compiling and caching technical articles in the backend.",
-      "raw_markdown": "# Introduction\n\nThis article explains how to pre-render **Markdown** into sanitized HTML."
-    }
-  ]
-}
+```
+Content-Type: multipart/form-data; boundary=----portfolio
+
+------portfolio
+Content-Disposition: form-data; name="translations"
+
+[{"language":"ES","title":"Pre-renderizado de Markdown en PostgreSQL","description":"Arquitectura para compilar y cachear artículos técnicos en el backend.","raw_markdown":"# Introducción\n\nEste artículo explica cómo pre-renderizar **Markdown** a HTML seguro."}]
+------portfolio
+Content-Disposition: form-data; name="tag_ids"
+
+["550e8400-e29b-41d4-a716-446655440000"]
+------portfolio
+Content-Disposition: form-data; name="image"; filename="cover.webp"
+Content-Type: image/webp
+
+<binary WebP file>
+------portfolio--
 ```
 
 ### Success
@@ -67,6 +67,7 @@ In this section we are describing the endpoints required for the module also the
 ```json
 {
   "id": "9f1c...",
+  "image_url": "https://cdn.example.com/articles/3a7e/9f1c.webp",
   "tags": [
     {
       "id": "550e8400-e29b-41d4-a716-446655440000",
@@ -100,14 +101,15 @@ Evaluated in this order; the first failure is returned.
 
 | Code | HTTP | Condition |
 |---|---:|---|
-| `UNSUPPORTED_MEDIA_TYPE` | `415` | `Content-Type` header is not `application/json` |
+| `UNSUPPORTED_MEDIA_TYPE` | `415` | `Content-Type` header is not `multipart/form-data` |
 | `UNAUTHORIZED` | `401` | Missing/invalid `accessToken`, or token does not resolve to the account owner |
 | `MSG-5` | `403` | Authenticated user does not have the `ARTICLE_CREATE` feature |
 | `MSG-8` | `400` | `translations` is missing, empty, or not an array |
 | `MSG-6` | `400` | A `language` value in `translations[]` does not exist in the database |
 | `MSG-7` | `400` | The same `language` appears more than once in `translations[]` |
-| `MISSING_FIELD` | `400` | A required field (`language`, `title`, `description`, `raw_markdown`) is absent, `null`, or blank |
-| `INVALID_FIELD` | `400` | A field has an invalid JSON type (e.g., `tag_ids` is not an array, `raw_markdown` is not a string) |
+| `MISSING_FIELD` | `400` | A required field (`image`, `language`, `title`, `description`, `raw_markdown`) is absent, `null`, or blank |
+| `INVALID_FIELD` | `400` | A field has an invalid JSON type (e.g., `tag_ids` is not an array, `raw_markdown` is not a string), or `translations`/`tag_ids` is not valid JSON |
+| `INVALID_IMAGE` | `400` | `image` is not a JPEG, PNG or WebP file (magic bytes) or exceeds 5 MB |
 | `INVALID_ID` | `400` | An entry in `tag_ids` is not a well-formed identifier |
 | `MSG-14` | `404` | One or more `tag_ids` do not exist in the tags catalog |
 | `INVALID_TITLE` | `400` | `title` is blank or exceeds 100 chars |
@@ -124,6 +126,7 @@ Evaluated in this order; the first failure is returned.
 - Only active articles (`is_deleted = FALSE` AND `deleted_at IS NULL`) owned by the caller can be updated; soft-deleted articles or articles owned by another user return `404 MSG-10`.
 - `translations` is overwritten as a whole: any translation in `articles` whose `language` is omitted from the payload is deleted; for retained languages, if `raw_markdown` changed compared to the stored row, `rendered_html` is re-compiled and `updated_at` is bumped to `CURRENT_TIMESTAMP` (unchanged translations preserve their existing `rendered_html` and `updated_at`).
 - Tag associations in `article_tags` are replaced with the supplied `tag_ids` (omitting `tag_ids` or passing `[]` clears all tags).
+- `image_url` is replaced only when an `image` part is supplied; omitting `image` keeps the current image.
 
 ### URL parameters
 
@@ -139,37 +142,37 @@ Evaluated in this order; the first failure is returned.
 
 ### Request body
 
+Sent as `multipart/form-data` with two JSON-string parts and one optional file part.
+
 | Field | Type | Rules |
 |---|---|---|
-| `tag_ids` | array of strings | optional; well-formed UUIDs referencing existing tags |
-| `translations` | array of objects | required; at least one entry; no duplicated `language` |
+| `image` | file | optional; JPEG, PNG or WebP (magic bytes), max 5 MB; omitted keeps the current image (`INVALID_IMAGE`) |
+| `tag_ids` | JSON string | optional; array of well-formed UUIDs referencing existing tags |
+| `translations` | JSON string | required; array of objects; at least one entry; no duplicated `language` |
 | `translations[].language` | string | required; must exist in the languages catalog |
 | `translations[].title` | string | required; non-blank, max 100 chars |
 | `translations[].description` | string | required; non-blank, max 500 chars |
-| `translations[].raw_markdown` | string | required; non-blank Markdown source passed as a JSON string |
+| `translations[].raw_markdown` | string | required; non-blank Markdown source |
 
 **Body format**
 
-```json
-{
-  "tag_ids": [
-    "550e8400-e29b-41d4-a716-446655440000"
-  ],
-  "translations": [
-    {
-      "language": "ES",
-      "title": "Pre-renderizado de Markdown en PostgreSQL (Actualizado)",
-      "description": "Versión revisada con estrategias de invalidación de caché HTTP.",
-      "raw_markdown": "# Introducción\n\nContenido actualizado en **Markdown**."
-    },
-    {
-      "language": "EN",
-      "title": "Pre-rendering Markdown in PostgreSQL (Updated)",
-      "description": "Revised version covering HTTP cache invalidation strategies.",
-      "raw_markdown": "# Introduction\n\nUpdated **Markdown** content."
-    }
-  ]
-}
+```
+Content-Type: multipart/form-data; boundary=----portfolio
+
+------portfolio
+Content-Disposition: form-data; name="translations"
+
+[{"language":"ES","title":"Pre-renderizado de Markdown en PostgreSQL (Actualizado)","description":"Versión revisada con estrategias de invalidación de caché HTTP.","raw_markdown":"# Introducción\n\nContenido actualizado en **Markdown**."}]
+------portfolio
+Content-Disposition: form-data; name="tag_ids"
+
+["550e8400-e29b-41d4-a716-446655440000"]
+------portfolio
+Content-Disposition: form-data; name="image"; filename="cover.webp"
+Content-Type: image/webp
+
+<binary WebP file>
+------portfolio--
 ```
 
 ### Success
@@ -182,7 +185,7 @@ Evaluated in this order; the first failure is returned.
 
 | Code | HTTP | Condition |
 |---|---:|---|
-| `UNSUPPORTED_MEDIA_TYPE` | `415` | `Content-Type` header is not `application/json` |
+| `UNSUPPORTED_MEDIA_TYPE` | `415` | `Content-Type` header is not `multipart/form-data` |
 | `UNAUTHORIZED` | `401` | Missing/invalid `accessToken`, or token does not resolve to the account owner |
 | `MSG-5` | `403` | Authenticated user does not have the `ARTICLE_UPDATE` feature |
 | `INVALID_ID` | `400` | `{id}` in the path is not a well-formed identifier |
@@ -192,7 +195,8 @@ Evaluated in this order; the first failure is returned.
 | `MSG-6` | `400` | A `language` value in `translations[]` does not exist in the database |
 | `MSG-7` | `400` | The same `language` appears more than once in `translations[]` |
 | `MISSING_FIELD` | `400` | A required field (`language`, `title`, `description`, `raw_markdown`) is absent, `null`, or blank |
-| `INVALID_FIELD` | `400` | A field has an invalid JSON type |
+| `INVALID_FIELD` | `400` | A field has an invalid JSON type, or `translations`/`tag_ids` is not valid JSON |
+| `INVALID_IMAGE` | `400` | `image` is not a JPEG, PNG or WebP file (magic bytes) or exceeds 5 MB |
 | `INVALID_ID` | `400` | An entry in `tag_ids` is not a well-formed identifier |
 | `MSG-14` | `404` | One or more `tag_ids` do not exist in the tags catalog |
 | `INVALID_TITLE` | `400` | `title` is blank or exceeds 100 chars |
@@ -262,7 +266,8 @@ There are no body-validation errors: this endpoint accepts no body.
 | Name | Required | Rules |
 |---|---|---|
 | `language` | **yes** | Language code that must exist in the languages catalog. **Required** — it filters the result set. |
-| `tag_id` | no | Optional well-formed UUID to filter articles associated in `article_tags`. Unknown tag returns `404 MSG-14`. |
+| `tag_id` | no | Optional well-formed UUID, **repeatable** (`?tag_id=A&tag_id=B`) to filter articles associated in `article_tags`. Repeats are combined with **AND** — an article must carry every listed tag. At most `20` values; duplicates are ignored. Unknown tag returns `404 MSG-14`. |
+| `match` | no | Optional case-insensitive substring searched in the translated `title` only. Surrounding whitespace is trimmed, an empty value is ignored, and values longer than `100` characters are rejected. Wildcards (`%`, `_`) are matched literally. |
 | `limit` | no | Page size, integer `1..100`. Default `20`. |
 | `page` | no | 1-based page number, integer `≥ 1`. Default `1`. |
 | `sort` | no | `updated_at_desc` (default) \| `updated_at_asc` \| `title_asc`. Ties broken by `id` for stable pagination. |
@@ -276,6 +281,7 @@ There are no body-validation errors: this endpoint accepts no body.
   "items": [
     {
       "id": "9f1c...",
+      "image_url": "https://cdn.example.com/articles/3a7e/9f1c.webp",
       "tags": [
         {
           "id": "550e8400-e29b-41d4-a716-446655440000",
@@ -319,7 +325,7 @@ Evaluated in this order; the first failure is returned.
 | `MSG-6` | `400` | `language` is not present in the languages catalog |
 | `INVALID_ID` | `400` | `tag_id` query parameter is present but not a well-formed identifier |
 | `MSG-14` | `404` | `tag_id` is not present in the tags catalog |
-| `INVALID_QUERY_PARAM` | `400` | `limit`, `page` or `sort` is present but malformed or out of range |
+| `INVALID_QUERY_PARAM` | `400` | `limit`, `page` or `sort` is present but malformed or out of range, `match` is not a string or exceeds `100` characters, or more than `20` `tag_id` values are sent |
 
 ---
 
@@ -351,6 +357,7 @@ Evaluated in this order; the first failure is returned.
 ```json
 {
   "id": "9f1c...",
+  "image_url": "https://cdn.example.com/articles/3a7e/9f1c.webp",
   "tags": [
     {
       "id": "550e8400-e29b-41d4-a716-446655440000",

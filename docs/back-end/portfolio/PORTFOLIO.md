@@ -9,6 +9,14 @@ In this section  would be added all the tags with their respective img in case i
 [Endpoints](./TAGS/TAGS_ENDPOINTS.md)
 [Tables](./TAGS/TAGS_TABLES.md)
 
+
+## Skills section
+
+In this section  would be added all the tags with their respective img in case it requires one.
+
+[Endpoints](./TAGS/TAGS_ENDPOINTS.md)
+[Tables](./TAGS/TAGS_TABLES.md)
+
 ### Functionalities
 
 * List all the tags with their respective name and svg image.
@@ -61,6 +69,7 @@ In this section the user would add the project he had made.
 * Create a new project.
 * Update a project.
 * Delete a project.
+* Reorder the projects (the owner-defined order is also used by the public portfolio).
 
 ## Contributions section
 

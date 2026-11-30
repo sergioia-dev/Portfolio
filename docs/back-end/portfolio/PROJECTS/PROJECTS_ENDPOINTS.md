@@ -12,6 +12,7 @@ In this section the user would add the project he had made.
 - Create a new project.
 - Update a project.
 - Delete a project.
+- Reorder the projects.
 
 ---
 
@@ -78,7 +79,7 @@ In this section we are describing the endpoints required for the module also the
 
 ### Success
 
-- **`201 Created`**
+- **`201 Created`** — the project is appended **after** the caller's existing projects (`order` = current count + 1, see §6).
 
 ```json
 {
@@ -265,7 +266,7 @@ There are no body-validation errors: this endpoint accepts no body.
 | `tag_id` | no | Optional well-formed UUID to filter projects associated in `project_tags`. Unknown tag returns `404 MSG-14`. |
 | `limit` | no | Page size, integer `1..100`. Default `20`. |
 | `page` | no | 1-based page number, integer `≥ 1`. Default `1`. |
-| `sort` | no | `title_asc` (default). Ties broken by `id` for stable pagination. |
+| `sort` | no | `title_asc` (default) or `order_asc` (the owner-defined order, see §6). Ties broken by `id` for stable pagination. |
 
 ### Success
 
@@ -288,7 +289,8 @@ There are no body-validation errors: this endpoint accepts no body.
         "language": "ES",
         "title": "Sistema de Gestión de Portafolio",
         "description": "Aplicación web desarrollada con Spring Boot y PostgreSQL."
-      }
+      },
+      "order": 1
     }
   ],
   "meta": {
@@ -364,7 +366,8 @@ Evaluated in this order; the first failure is returned.
     "language": "ES",
     "title": "Sistema de Gestión de Portafolio",
     "description": "Aplicación web desarrollada con Spring Boot y PostgreSQL."
-  }
+  },
+  "order": 1
 }
 ```
 
@@ -388,3 +391,48 @@ Evaluated in this order; the first failure is returned.
 | `MSG-10` | `404` | Project `{id}` does not exist, belongs to another user, or has **no translation in `language`** |
 | `MISSING_FIELD` | `400` | `language` query parameter absent or empty |
 | `MSG-6` | `400` | `language` is not present in the languages catalog |
+
+---
+
+## 6. Reorder Projects
+
+**Purpose:** Set the display order of the caller's projects. Only the owner of the account may reorder, and the user must have the `PORTFOLIO_UPDATE` feature.
+**Method/Path:** `PUT /portfolio/projects/order`
+
+**Semantics:** bulk reorder by explicit list. The position of a project in `ids` becomes its `order` (`1..k`). Projects owned by the caller but **omitted** from `ids` keep their relative order and are placed **after** the listed ones, so a client can send a partial list without losing the rest. Projects of other users are never touched. A new project is appended at the end; deleting a project compacts the remaining ones back to `1..n`.
+
+### Request body
+
+| Field | Type | Rules |
+|---|---|---|
+| `ids` | array of strings | required; at least one entry, at most 200; well-formed UUIDs; no duplicates |
+
+**Body format**
+
+```json
+{
+  "ids": [
+    "9f1c...",
+    "550e8400-e29b-41d4-a716-446655440000"
+  ]
+}
+```
+
+### Success
+
+- **`204 No Content`** — the order is applied; there is no body. Read the result back with `GET /users/{userId}/portfolio/projects?language={code}&sort=order_asc`.
+
+### Errors
+
+Evaluated in this order; the first failure is returned.
+
+| Code | HTTP | Condition |
+|---|---:|---|
+| `UNSUPPORTED_MEDIA_TYPE` | `415` | `Content-Type` header is not `application/json` |
+| `UNAUTHORIZED` | `401` | Missing/invalid `accessToken`, or token does not resolve to the account owner |
+| `MSG-5` | `403` | Authenticated user does not have the `PORTFOLIO_UPDATE` feature |
+| `MISSING_FIELD` | `400` | `ids` is absent or `null` |
+| `INVALID_FIELD` | `400` | `ids` is not an array, is empty, has more than 200 entries, contains a malformed identifier, or repeats an identifier |
+| `MSG-10` | `404` | One or more `ids` do not belong to a project of the caller |
+
+**Route precedence:** `/portfolio/projects/order` is declared **before** `/portfolio/projects/:id`, otherwise `order` would be parsed as an `id`.

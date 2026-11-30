@@ -15,6 +15,7 @@ import {
   validateLanguageQuery,
   validateListFilter,
   validateListPaging,
+  validateOrderIds,
   validateProjectBody,
   validateProjectContent,
   validateProjectId,
@@ -46,6 +47,7 @@ export interface ProjectResponse {
   website_url: string | null;
   tags: TagResponse[];
   translation: TranslationResponse;
+  order: number;
 }
 
 export interface ProjectPage {
@@ -109,6 +111,7 @@ const toResponse = (project: Project, language: Language): ProjectResponse => ({
   website_url: project.websiteUrl,
   tags: toTags(project.tags),
   translation: toTranslation(project, language),
+  order: project.order,
 });
 
 export default class ProjectService {
@@ -139,6 +142,7 @@ export default class ProjectService {
     validateProjectContent(input);
 
     const id = randomUUID();
+    const order = (await this.repository.findOrderedIds(userId)).length + 1;
     await this.repository.create({
       id,
       userId,
@@ -146,6 +150,7 @@ export default class ProjectService {
       websiteUrl: input.websiteUrl,
       tagIds: input.tagIds,
       translations: toTranslations(input.translations, languages),
+      order,
     });
 
     return toDetail(id, input, tags);
@@ -176,6 +181,20 @@ export default class ProjectService {
     const existing = await this.repository.findById(id);
     if (!existing || existing.userId !== userId) throw projectNotFound();
     await this.repository.hardDelete(id);
+    await this.repository.renumber(userId, await this.repository.findOrderedIds(userId));
+  }
+
+  async reorder(userId: string, body: unknown): Promise<void> {
+    const validation = validateOrderIds(body);
+    if ("error" in validation) throw validation.error;
+    const ids = validation.value.ids;
+
+    const ordered = await this.repository.findOrderedIds(userId);
+    const owned = new Set(ordered);
+    if (ids.some((id) => !owned.has(id))) throw projectNotFound();
+
+    const listed = new Set(ids);
+    await this.repository.renumber(userId, [...ids, ...ordered.filter((id) => !listed.has(id))]);
   }
 
   async list(userId: string, query: unknown): Promise<ProjectPage> {

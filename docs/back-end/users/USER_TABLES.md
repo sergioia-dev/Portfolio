@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS "user_information" (
 	"github_url" VARCHAR(2048),
 	"gitlab_url" VARCHAR(2048),
 	"linkedin_url" VARCHAR(2048),
+	"daily_dev_url" VARCHAR(2048),
 	"business_email" VARCHAR(2048),
 	PRIMARY KEY("id")
 );

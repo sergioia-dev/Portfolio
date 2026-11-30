@@ -20,6 +20,9 @@ export default class Article {
   @Column({ name: "user_id", type: "uuid" })
   userId!: string;
 
+  @Column({ name: "image_url", type: "varchar", length: 2048, nullable: false })
+  imageUrl!: string;
+
   @ManyToOne(() => User, { nullable: false, onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user!: User;

@@ -1,5 +1,6 @@
 import {
   type CertificationError,
+  duplicateLanguage,
   invalidCertificationId,
   invalidDescription,
   invalidField,
@@ -9,26 +10,32 @@ import {
   invalidTitle,
   invalidUserId,
   missingField,
+  translationsRequired,
 } from "../errors/certification.errors";
 
 type Validation<T> = { value: T } | { error: CertificationError };
 
-export type CreateCertificationParts = {
+export type TranslationInput = {
+  language: string;
   title: string;
   description: string;
+};
+
+export type CreateCertificationParts = {
+  translations: TranslationInput[];
   document: Buffer;
 };
 
 export type UpdateCertificationParts = {
-  title: string | null;
-  description: string | null;
+  translations: TranslationInput[] | null;
   document: Buffer | null;
 };
 
-export type ListQuery = { limit: number; page: number };
+export type ListQuery = { language: string; limit: number; page: number };
 
 const MAX_TITLE_LENGTH = 150;
 const MAX_DESCRIPTION_LENGTH = 1000;
+const MAX_TRANSLATIONS = 10;
 const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -57,38 +64,91 @@ function hasInvalidDocument(document: Buffer): boolean {
   return document.length > MAX_DOCUMENT_BYTES || !isPdf(document);
 }
 
+function readEntries(value: unknown): Record<string, unknown>[] | CertificationError {
+  if (Array.isArray(value)) {
+    return value.map((entry) => readRecord(entry)).filter((entry) => entry !== null);
+  }
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (typeof value !== "string") {
+    return invalidField("translations");
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) {
+      return invalidField("translations");
+    }
+    return parsed.map((entry) => readRecord(entry)).filter((entry) => entry !== null);
+  } catch {
+    return invalidField("translations");
+  }
+}
+
+function validateTranslations(value: unknown): Validation<TranslationInput[]> {
+  const entries = readEntries(value);
+  if (entries instanceof Error) {
+    return { error: entries };
+  }
+  if (entries.length === 0) {
+    return { error: translationsRequired() };
+  }
+  if (entries.length > MAX_TRANSLATIONS) {
+    return { error: invalidField("translations") };
+  }
+  const translations: TranslationInput[] = [];
+  const languages = new Set<string>();
+  for (const entry of entries) {
+    if (
+      isAbsent(entry, "language") ||
+      typeof entry.language !== "string" ||
+      entry.language.trim().length === 0
+    ) {
+      return { error: missingField("language") };
+    }
+    const language = entry.language.trim().toUpperCase();
+    if (languages.has(language)) {
+      return { error: duplicateLanguage() };
+    }
+    languages.add(language);
+    if (isAbsent(entry, "title") || isBlank(entry.title)) {
+      return { error: missingField("title") };
+    }
+    if (isAbsent(entry, "description") || isBlank(entry.description)) {
+      return { error: missingField("description") };
+    }
+    if (typeof entry.title !== "string" || typeof entry.description !== "string") {
+      return { error: invalidField("title") };
+    }
+    const title = entry.title.trim();
+    if (title.length > MAX_TITLE_LENGTH) {
+      return { error: invalidTitle() };
+    }
+    const description = entry.description.trim();
+    if (description.length > MAX_DESCRIPTION_LENGTH) {
+      return { error: invalidDescription() };
+    }
+    translations.push({ language, title, description });
+  }
+  return { value: translations };
+}
+
 function validateCreateParts(
   body: unknown,
   document: Buffer | undefined,
 ): Validation<CreateCertificationParts> {
   const record = readRecord(body) ?? {};
-  if (isAbsent(record, "title") || isBlank(record.title)) {
-    return { error: missingField("title") };
-  }
-  if (isAbsent(record, "description") || isBlank(record.description)) {
-    return { error: missingField("description") };
+  const translations = validateTranslations(record.translations);
+  if ("error" in translations) {
+    return translations;
   }
   if (document == null || document.length === 0) {
     return { error: missingField("document") };
   }
-  if (typeof record.title !== "string") {
-    return { error: invalidField("title") };
-  }
-  if (typeof record.description !== "string") {
-    return { error: invalidField("description") };
-  }
   if (hasInvalidDocument(document)) {
     return { error: invalidFormat() };
   }
-  const title = record.title.trim();
-  if (title.length > MAX_TITLE_LENGTH) {
-    return { error: invalidTitle() };
-  }
-  const description = record.description.trim();
-  if (description.length > MAX_DESCRIPTION_LENGTH) {
-    return { error: invalidDescription() };
-  }
-  return { value: { title, description, document } };
+  return { value: { translations: translations.value, document } };
 }
 
 function validateUpdateParts(
@@ -96,38 +156,23 @@ function validateUpdateParts(
   document: Buffer | undefined,
 ): Validation<UpdateCertificationParts> {
   const record = readRecord(body) ?? {};
-  const hasTitle = !isAbsent(record, "title");
-  const hasDescription = !isAbsent(record, "description");
+  const hasTranslations = !isAbsent(record, "translations");
   const hasDocument = document != null && document.length > 0;
-  if (!hasTitle && !hasDescription && !hasDocument) {
-    return { error: missingField("title, description or document") };
+  if (!hasTranslations && !hasDocument) {
+    return { error: missingField("translations or document") };
   }
-  if (hasTitle && isBlank(record.title)) {
-    return { error: missingField("title") };
+  let translations: TranslationInput[] | null = null;
+  if (hasTranslations) {
+    const validated = validateTranslations(record.translations);
+    if ("error" in validated) {
+      return validated;
+    }
+    translations = validated.value;
   }
-  if (hasDescription && isBlank(record.description)) {
-    return { error: missingField("description") };
-  }
-  if (hasTitle && typeof record.title !== "string") {
-    return { error: invalidField("title") };
-  }
-  if (hasDescription && typeof record.description !== "string") {
-    return { error: invalidField("description") };
-  }
-  if (document != null && document.length > 0 && hasInvalidDocument(document)) {
+  if (hasDocument && hasInvalidDocument(document as Buffer)) {
     return { error: invalidFormat() };
   }
-  const title = hasTitle ? (record.title as string).trim() : null;
-  if (title != null && title.length > MAX_TITLE_LENGTH) {
-    return { error: invalidTitle() };
-  }
-  const description = hasDescription ? (record.description as string).trim() : null;
-  if (description != null && description.length > MAX_DESCRIPTION_LENGTH) {
-    return { error: invalidDescription() };
-  }
-  return {
-    value: { title, description, document: document != null && hasDocument ? document : null },
-  };
+  return { value: { translations, document: hasDocument ? (document as Buffer) : null } };
 }
 
 function isUuid(value: unknown): value is string {
@@ -146,6 +191,17 @@ function validatePublicCertificationId(value: unknown): Validation<string> {
   return isUuid(value) ? { value } : { error: invalidCertificationId() };
 }
 
+function readLanguage(value: unknown): Validation<string> {
+  if (isAbsent(readRecord(value) ?? {}, "language") || isBlank(value)) {
+    return { error: missingField("language") };
+  }
+  const record = readRecord(value) ?? {};
+  if (typeof record.language !== "string") {
+    return { error: invalidField("language") };
+  }
+  return { value: record.language.trim().toUpperCase() };
+}
+
 function readPositiveInteger(value: unknown, fallback: number, maximum?: number): number | null {
   if (value === undefined) {
     return fallback;
@@ -161,18 +217,27 @@ function readPositiveInteger(value: unknown, fallback: number, maximum?: number)
 }
 
 function validateListQuery(value: unknown): Validation<ListQuery> {
+  const language = readLanguage(value);
+  if ("error" in language) {
+    return language;
+  }
   const record = readRecord(value) ?? {};
   const limit = readPositiveInteger(record.limit, DEFAULT_LIMIT, MAX_LIMIT);
   const page = readPositiveInteger(record.page, DEFAULT_PAGE);
   if (limit == null || page == null) {
     return { error: invalidQueryParam() };
   }
-  return { value: { limit, page } };
+  return { value: { language: language.value, limit, page } };
+}
+
+function validateLanguageQuery(value: unknown): Validation<string> {
+  return readLanguage(value);
 }
 
 export {
   validateCertificationId,
   validateCreateParts,
+  validateLanguageQuery,
   validateListQuery,
   validatePublicCertificationId,
   validateUpdateParts,

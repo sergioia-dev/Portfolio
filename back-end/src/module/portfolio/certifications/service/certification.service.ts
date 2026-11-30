@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type Certification from "../../../../shared/database/certification/certification.entity";
+import type Language from "../../../../shared/database/language/language.entity";
 import {
   createObject,
   deleteObject,
@@ -8,14 +9,17 @@ import {
 import {
   type CertificationError,
   certificationNotFound,
+  languageNotFound,
   titleTaken,
   userNotFound,
 } from "../errors/certification.errors";
 import type CertificationRepository from "../repository/certification.repository";
 import {
   type ListQuery,
+  type TranslationInput,
   validateCertificationId,
   validateCreateParts,
+  validateLanguageQuery,
   validateListQuery,
   validatePublicCertificationId,
   validateUpdateParts,
@@ -32,8 +36,19 @@ type CertificationDocumentStorage = {
   ): Promise<string>;
   deleteObject(remotePath: string): Promise<void>;
 };
+type TranslationResponse = { language: string; title: string; description: string };
+export type CertificationResponse = {
+  id: string;
+  documentUrl: string;
+  translation: TranslationResponse;
+};
+export type CertificationMutationResponse = {
+  id: string;
+  documentUrl: string;
+  translations: TranslationResponse[];
+};
 type ListResult = {
-  items: Certification[];
+  items: CertificationResponse[];
   limit: number;
   page: number;
   total: number;
@@ -87,27 +102,89 @@ export default class CertificationService {
 
   private async assertAvailableTitle(
     userId: string,
+    languageId: string,
     title: string,
     excludeId?: string,
   ): Promise<void> {
-    if ((await this.repository.findByUserAndTitle(userId, title, excludeId)) != null) {
+    const existing = await this.repository.findByUserAndTitle(userId, languageId, title, excludeId);
+    if (existing != null) {
       throw titleTaken();
     }
   }
 
-  async create(userId: string, body: unknown, document?: Buffer): Promise<Certification> {
+  private toLanguage(languages: Language[], name: string): Language {
+    const language = languages.find((candidate) => candidate.name === name);
+    if (language == null) {
+      throw languageNotFound();
+    }
+    return language;
+  }
+
+  private toTranslations(
+    inputs: TranslationInput[],
+    languages: Language[],
+  ): { languageId: string; title: string; description: string }[] {
+    return inputs.map((input) => {
+      const language = this.toLanguage(languages, input.language);
+      return {
+        languageId: language.id,
+        title: input.title,
+        description: input.description,
+      };
+    });
+  }
+
+  private toMutationResponse(
+    certification: Certification,
+    translations: { languageId: string; title: string; description: string }[],
+    languages: Language[],
+  ): CertificationMutationResponse {
+    return {
+      id: certification.id,
+      documentUrl: certification.documentUrl,
+      translations: translations.map((translation) => ({
+        language: languages.find((language) => language.id === translation.languageId)?.name ?? "",
+        title: translation.title,
+        description: translation.description,
+      })),
+    };
+  }
+
+  private toResponse(certification: Certification, language: Language): CertificationResponse {
+    const translation = certification.translations?.find(
+      (candidate) => candidate.languageId === language.id,
+    );
+    if (translation == null) {
+      throw certificationNotFound();
+    }
+    return {
+      id: certification.id,
+      documentUrl: certification.documentUrl,
+      translation: {
+        language: language.name,
+        title: translation.title,
+        description: translation.description,
+      },
+    };
+  }
+
+  async create(
+    userId: string,
+    body: unknown,
+    document?: Buffer,
+  ): Promise<CertificationMutationResponse> {
     const parts = unwrap(validateCreateParts(body, document));
-    await this.assertAvailableTitle(userId, parts.title);
+    const languages = await this.repository.findLanguages();
+    const translations = this.toTranslations(parts.translations, languages);
+    for (const translation of translations) {
+      await this.assertAvailableTitle(userId, translation.languageId, translation.title);
+    }
     const id = randomUUID();
     const documentUrl = await this.uploadDocument(userId, parts.document);
     try {
-      return await this.repository.create({
-        id,
-        title: parts.title,
-        description: parts.description,
-        documentUrl,
-        userId,
-      });
+      const certification = await this.repository.create({ id, documentUrl, userId });
+      await this.repository.saveTranslations(id, translations);
+      return this.toMutationResponse(certification, translations, languages);
     } catch (error) {
       await this.removeStoredDocument(documentUrl);
       if (isUniqueViolation(error)) {
@@ -122,23 +199,26 @@ export default class CertificationService {
     id: string,
     body: unknown,
     document?: Buffer,
-  ): Promise<Certification> {
+  ): Promise<CertificationMutationResponse> {
     const existing = await this.findOwnedCertification(userId, id);
     const parts = unwrap(validateUpdateParts(body, document));
-    if (parts.title != null) {
-      await this.assertAvailableTitle(userId, parts.title, id);
+    const languages = await this.repository.findLanguages();
+    const translations =
+      parts.translations == null ? null : this.toTranslations(parts.translations, languages);
+    for (const translation of translations ?? []) {
+      await this.assertAvailableTitle(userId, translation.languageId, translation.title, id);
     }
     const documentUrl =
       parts.document == null
         ? existing.documentUrl
         : await this.uploadDocument(userId, parts.document);
-    const changes = {
-      title: parts.title ?? existing.title,
-      description: parts.description ?? existing.description,
-      documentUrl,
-    };
     try {
-      await this.repository.saveFields(id, changes);
+      if (documentUrl !== existing.documentUrl) {
+        await this.repository.saveFields(id, { documentUrl });
+      }
+      if (translations != null) {
+        await this.repository.saveTranslations(id, translations);
+      }
     } catch (error) {
       if (parts.document != null) {
         await this.removeStoredDocument(documentUrl);
@@ -151,7 +231,11 @@ export default class CertificationService {
     if (parts.document != null && existing.documentUrl !== documentUrl) {
       await this.removeStoredDocument(existing.documentUrl);
     }
-    return Object.assign(existing, changes);
+    return this.toMutationResponse(
+      { ...existing, documentUrl },
+      translations ?? existing.translations,
+      languages,
+    );
   }
 
   async remove(userId: string, id: string): Promise<void> {
@@ -166,22 +250,35 @@ export default class CertificationService {
     if (user == null || user.deletedAt != null) {
       throw userNotFound();
     }
+    const languages = await this.repository.findLanguages();
     const parsed: ListQuery = unwrap(validateListQuery(query));
-    const { items, total } = await this.repository.findPage(userId, parsed);
-    return { items, total, ...parsed };
+    const language = this.toLanguage(languages, parsed.language);
+    const { items, total } = await this.repository.findPage(userId, {
+      languageId: language.id,
+      limit: parsed.limit,
+      page: parsed.page,
+    });
+    return {
+      items: items.map((certification) => this.toResponse(certification, language)),
+      total,
+      page: parsed.page,
+      limit: parsed.limit,
+    };
   }
 
-  async get(userId: string, id: string): Promise<Certification> {
+  async get(userId: string, id: string, query: unknown): Promise<CertificationResponse> {
     unwrap(validateUserId(userId));
     const user = await this.repository.findUser(userId);
     if (user == null || user.deletedAt != null) {
       throw userNotFound();
     }
     unwrap(validatePublicCertificationId(id));
-    const certification = await this.repository.findOneForUser(userId, id);
+    const languages = await this.repository.findLanguages();
+    const language = this.toLanguage(languages, unwrap(validateLanguageQuery(query)));
+    const certification = await this.repository.findOneForUser(userId, id, language.id);
     if (certification == null) {
       throw certificationNotFound();
     }
-    return certification;
+    return this.toResponse(certification, language);
   }
 }

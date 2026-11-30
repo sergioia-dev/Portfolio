@@ -34,6 +34,7 @@ export interface LoginResult {
   user: SafeUser;
   accessToken: string;
   refreshToken: string;
+  permissions: string[];
 }
 
 const DEFAULT_ROLE = "VISITOR";
@@ -101,15 +102,13 @@ export default class AuthService {
     if (!user || user.isDeleted) throw invalidCredentials();
     if (!(await this.hasher.compare(password, user.password))) throw invalidCredentials();
 
+    const permissions = user.rol.functionalities.map((functionality) => functionality.name);
+
     return {
       user: toSafeUser(user),
-      accessToken: this.jwt.generateAccessToken(
-        user.id,
-        email,
-        user.rol.name,
-        user.rol.functionalities.map((functionality) => functionality.name),
-      ),
+      accessToken: this.jwt.generateAccessToken(user.id, email, user.rol.name, permissions),
       refreshToken: this.jwt.generateRefreshToken(user.id),
+      permissions,
     };
   }
 

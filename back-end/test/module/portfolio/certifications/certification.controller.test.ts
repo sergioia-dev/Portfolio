@@ -57,12 +57,19 @@ const call = async (
     jest.fn() as NextFunction,
   );
 
+const DOCUMENT_URL = "https://storage.googleapis.com/bucket/document.pdf";
+const translations = [{ language: "ES", title: "React", description: "Advanced" }];
+
 const certification = {
   id: "certification-id",
-  userId: "user-id",
-  title: "React",
-  description: "Advanced",
-  documentUrl: "https://storage.googleapis.com/bucket/document.pdf",
+  documentUrl: DOCUMENT_URL,
+  translation: { language: "ES", title: "React", description: "Advanced" },
+};
+
+const mutation = {
+  id: "certification-id",
+  documentUrl: DOCUMENT_URL,
+  translations,
 };
 
 const multipartRequest = (content: Buffer) => {
@@ -107,25 +114,16 @@ const multipartBody = (
 test("create responds 201 with the serialized certification", async () => {
   const { controller, service } = buildController();
   const response = createResponse();
-  service.create.mockResolvedValue(certification);
+  service.create.mockResolvedValue(mutation);
 
-  await call(
-    controller.create,
-    { userId: "user-id", body: { title: "React", description: "Advanced" }, query: {} },
-    response,
-  );
+  await call(controller.create, { userId: "user-id", body: { translations }, query: {} }, response);
 
-  expect(service.create).toHaveBeenCalledWith(
-    "user-id",
-    { title: "React", description: "Advanced" },
-    undefined,
-  );
+  expect(service.create).toHaveBeenCalledWith("user-id", { translations }, undefined);
   expect(response.status).toHaveBeenCalledWith(201);
   expect(response.json).toHaveBeenCalledWith({
     id: "certification-id",
-    title: "React",
-    description: "Advanced",
-    document_url: "https://storage.googleapis.com/bucket/document.pdf",
+    document_url: DOCUMENT_URL,
+    translations,
   });
 });
 
@@ -143,37 +141,37 @@ test("create forwards the parsed document", async () => {
   const { controller, service } = buildController();
   const response = createResponse();
   const document = Buffer.from("%PDF-1.7");
-  service.create.mockResolvedValue(certification);
+  service.create.mockResolvedValue(mutation);
 
   await call(
     controller.create,
     {
       userId: "user-id",
-      body: { title: "React", description: "Advanced" },
+      body: { translations },
       files: { document: [{ buffer: document }] },
       query: {},
     },
     response,
   );
 
-  expect(service.create).toHaveBeenCalledWith(
-    "user-id",
-    { title: "React", description: "Advanced" },
-    document,
-  );
+  expect(service.create).toHaveBeenCalledWith("user-id", { translations }, document);
 });
 
 test("update responds 200 with the certification payload", async () => {
   const { controller, service } = buildController();
   const response = createResponse();
-  service.update.mockResolvedValue({ ...certification, title: "React Advanced" });
+  const updated = {
+    ...mutation,
+    translations: [{ language: "ES", title: "React Advanced", description: "Advanced" }],
+  };
+  service.update.mockResolvedValue(updated);
 
   await call(
     controller.update,
     {
       userId: "user-id",
       params: { certificationId: "certification-id" },
-      body: { title: "React Advanced" },
+      body: { translations: updated.translations },
       query: {},
     },
     response,
@@ -182,13 +180,15 @@ test("update responds 200 with the certification payload", async () => {
   expect(service.update).toHaveBeenCalledWith(
     "user-id",
     "certification-id",
-    {
-      title: "React Advanced",
-    },
+    { translations: updated.translations },
     undefined,
   );
   expect(response.status).toHaveBeenCalledWith(200);
-  expect(response.json).toHaveBeenCalledWith(expect.objectContaining({ title: "React Advanced" }));
+  expect(response.json).toHaveBeenCalledWith({
+    id: "certification-id",
+    document_url: DOCUMENT_URL,
+    translations: updated.translations,
+  });
 });
 
 test("remove responds 204", async () => {
@@ -226,9 +226,8 @@ test("list responds with a serialized page", async () => {
     items: [
       {
         id: "certification-id",
-        title: "React",
-        description: "Advanced",
-        document_url: "https://storage.googleapis.com/bucket/document.pdf",
+        document_url: DOCUMENT_URL,
+        translation: { language: "ES", title: "React", description: "Advanced" },
       },
     ],
     page: 2,
@@ -248,9 +247,13 @@ test("get responds with the serialized certification", async () => {
     response,
   );
 
-  expect(service.get).toHaveBeenCalledWith("user-id", "certification-id");
+  expect(service.get).toHaveBeenCalledWith("user-id", "certification-id", {});
   expect(response.status).toHaveBeenCalledWith(200);
-  expect(response.json).toHaveBeenCalledWith(expect.objectContaining({ id: "certification-id" }));
+  expect(response.json).toHaveBeenCalledWith({
+    id: "certification-id",
+    document_url: DOCUMENT_URL,
+    translation: { language: "ES", title: "React", description: "Advanced" },
+  });
 });
 
 test("update and remove report domain errors", async () => {

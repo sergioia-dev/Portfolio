@@ -1,0 +1,52 @@
+import type { ChangeEventHandler, ReactNode } from "react";
+import { StaticAside } from "../StaticAside/StaticAside";
+import type { Language, Theme } from "../../types";
+import styles from "./PageLayout.module.css";
+
+export interface PageLayoutProps {
+  language: Language;
+  handleLanguage: ChangeEventHandler<HTMLSelectElement>;
+  theme: Theme;
+  handleTheme: ChangeEventHandler<HTMLSelectElement>;
+}
+
+interface LayoutProps extends PageLayoutProps {
+  children: ReactNode;
+  rail?: ReactNode;
+  showAside?: boolean;
+}
+
+export function PageLayout({
+  language,
+  handleLanguage,
+  theme,
+  handleTheme,
+  showAside = true,
+  rail,
+  children,
+}: LayoutProps) {
+  const gridClass = rail
+    ? `${styles.gridPage} ${styles.gridPageWithRail} ${theme}`
+    : `${styles.gridPage} ${theme}`;
+
+  if (!showAside) {
+    return (
+      <article className={`${styles.singlePage} ${theme}`}>
+        <section className={styles.sectionArea}>{children}</section>
+      </article>
+    );
+  }
+
+  return (
+    <article className={gridClass}>
+      <StaticAside
+        language={language}
+        handleLanguage={handleLanguage}
+        theme={theme}
+        handleTheme={handleTheme}
+      />
+      <section className={styles.sectionArea}>{children}</section>
+      {rail ? <aside className={styles.railArea}>{rail}</aside> : null}
+    </article>
+  );
+}

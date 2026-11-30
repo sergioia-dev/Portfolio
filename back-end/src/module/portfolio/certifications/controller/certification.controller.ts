@@ -1,6 +1,5 @@
 import type { Request, RequestHandler, Response } from "express";
 import multer from "multer";
-import type Certification from "../../../../shared/database/certification/certification.entity";
 import type { AuthenticatedRequest } from "../../../auth/controller/auth.controller";
 import type MessageRepository from "../../../auth/repository/message.repository";
 import {
@@ -11,6 +10,10 @@ import {
   unsupportedMediaType,
 } from "../errors/certification.errors";
 import type CertificationService from "../service/certification.service";
+import type {
+  CertificationMutationResponse,
+  CertificationResponse,
+} from "../service/certification.service";
 
 type SendError = (
   error: unknown,
@@ -56,11 +59,16 @@ const readDocument = (request: Request): Buffer | undefined => {
   return files.document?.[0]?.buffer;
 };
 
-const serialize = (certification: Certification) => ({
+const serialize = (certification: CertificationResponse) => ({
   id: certification.id,
-  title: certification.title,
-  description: certification.description,
   document_url: certification.documentUrl,
+  translation: certification.translation,
+});
+
+const serializeMutation = (certification: CertificationMutationResponse) => ({
+  id: certification.id,
+  document_url: certification.documentUrl,
+  translations: certification.translations,
 });
 
 export const requireFeature = (
@@ -113,7 +121,7 @@ export default class CertificationController {
         request.body,
         readDocument(request),
       );
-      response.status(201).json(serialize(created));
+      response.status(201).json(serializeMutation(created));
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
     }
@@ -127,7 +135,7 @@ export default class CertificationController {
         request.body,
         readDocument(request),
       );
-      response.status(200).json(serialize(updated));
+      response.status(200).json(serializeMutation(updated));
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
     }
@@ -161,6 +169,7 @@ export default class CertificationController {
       const certification = await this.service.get(
         request.params.userId,
         request.params.certificationId,
+        request.query,
       );
       response.status(200).json(serialize(certification));
     } catch (error) {

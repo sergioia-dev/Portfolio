@@ -23,6 +23,7 @@ export interface NewProject extends ProjectFields {
   userId: string;
   tagIds: string[];
   translations: TranslationFields[];
+  order: number;
 }
 
 export interface PageRequest {
@@ -35,6 +36,7 @@ export interface PageRequest {
 
 const ORDER_BY_SORT: Record<SortOption, FindOptionsOrder<Project>> = {
   title_asc: { translations: { title: "ASC" }, id: "ASC" },
+  order_asc: { order: "ASC", id: "ASC" },
 };
 
 export default class ProjectRepository {
@@ -59,6 +61,23 @@ export default class ProjectRepository {
     });
   }
 
+  async findOrderedIds(userId: string): Promise<string[]> {
+    const projects = await this.dataSource.getRepository(Project).find({
+      where: { userId },
+      select: { id: true, order: true },
+      order: { order: "ASC", id: "ASC" },
+    });
+    return projects.map((project) => project.id);
+  }
+
+  async renumber(userId: string, orderedIds: string[]): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      for (const [index, id] of orderedIds.entries()) {
+        await manager.update(Project, { id, userId }, { order: index + 1 });
+      }
+    });
+  }
+
   async create(input: NewProject): Promise<void> {
     const repository = this.dataSource.getRepository(Project);
     await repository.save(
@@ -67,6 +86,7 @@ export default class ProjectRepository {
         userId: input.userId,
         repositoryUrl: input.repositoryUrl,
         websiteUrl: input.websiteUrl,
+        order: input.order,
       }),
     );
     await this.saveTranslations(input.id, input.translations);

@@ -23,6 +23,13 @@ export const projectRouter = (
     controller.create,
   );
   router.put(
+    "/portfolio/projects/order",
+    json,
+    authenticated,
+    requireFeature("PORTFOLIO_UPDATE", messageRepository),
+    controller.reorder,
+  );
+  router.put(
     "/portfolio/projects/:id",
     json,
     authenticated,

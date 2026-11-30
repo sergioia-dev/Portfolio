@@ -31,6 +31,7 @@ test("a valid body is normalized", () => {
       startDate: "2020-01-01",
       endDate: "2021-01-01",
       translations: [{ language: "EN", title: "Developer", description: "Built things" }],
+      tagIds: [],
     },
   });
 });

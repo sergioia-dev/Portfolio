@@ -30,8 +30,9 @@ const serviceAccount = {
 };
 
 const save = jest.fn();
+const makePublic = jest.fn();
 const remove = jest.fn();
-const file = jest.fn(() => ({ save, delete: remove }));
+const file = jest.fn(() => ({ save, makePublic, delete: remove }));
 const bucket = jest.fn(() => ({ file }));
 const data = Buffer.from("image-bytes");
 const remotePath = "portfolio/cover.png";
@@ -40,6 +41,7 @@ const publicUrl = `https://storage.googleapis.com/portfolio-f8577.firebasestorag
 function loadIsolatedStorage(existingApps: { name: string }[] = []) {
   const isolatedFile = jest.fn(() => ({
     save: jest.fn().mockResolvedValue(undefined),
+    makePublic: jest.fn().mockResolvedValue(undefined),
     delete: jest.fn().mockResolvedValue(undefined),
   }));
   const captured: {
@@ -67,6 +69,7 @@ function loadIsolatedStorage(existingApps: { name: string }[] = []) {
 beforeEach(() => {
   jest.clearAllMocks();
   save.mockResolvedValue(undefined);
+  makePublic.mockResolvedValue(undefined);
   remove.mockResolvedValue(undefined);
   (getStorage as jest.Mock).mockReturnValue({ bucket });
 });

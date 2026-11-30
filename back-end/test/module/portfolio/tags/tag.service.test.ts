@@ -12,6 +12,8 @@ const tag = (overrides: Record<string, unknown> = {}) => ({
   name: "React",
   filterable: true,
   imageUrl: null,
+  docsUrl: null,
+  order: 1,
   createdAt: new Date("2024-01-01T00:00:00Z"),
   updatedAt: UPDATED_AT,
   ...overrides,
@@ -20,11 +22,14 @@ const tag = (overrides: Record<string, unknown> = {}) => ({
 const createRepository = () => ({
   findById: jest.fn().mockResolvedValue(tag()),
   findByUserAndName: jest.fn().mockResolvedValue(null),
-  create: jest.fn(async (input: unknown) => input),
+  create: jest.fn(async (input: unknown) => ({ ...(input as object) })),
   saveFields: jest.fn().mockResolvedValue(undefined),
   hardDelete: jest.fn().mockResolvedValue(undefined),
   countUsages: jest.fn().mockResolvedValue(0),
   findPage: jest.fn().mockResolvedValue({ items: [tag()], total: 1 }),
+  findByUser: jest.fn().mockResolvedValue([tag()]),
+  countByUser: jest.fn().mockResolvedValue(1),
+  renumber: jest.fn().mockResolvedValue(undefined),
   findOneForUser: jest.fn().mockResolvedValue(tag()),
   findUser: jest.fn().mockResolvedValue({ id: USER_ID, deletedAt: null }),
 });
@@ -58,8 +63,10 @@ test("create stores a trimmed tag without an image", async () => {
     id: expect.any(String),
     name: "React",
     filterable: true,
+    docsUrl: null,
     imageUrl: null,
     userId: USER_ID,
+    order: 0,
   });
   expect(storage.createObject).not.toHaveBeenCalled();
 });
@@ -132,8 +139,10 @@ test("update renames a tag and returns the merged entity", async () => {
   expect(repository.saveFields).toHaveBeenCalledWith(TAG_ID, {
     name: "Vue",
     filterable: false,
+    docsUrl: null,
     imageUrl: null,
   });
+  expect(repository.renumber).not.toHaveBeenCalled();
 });
 
 test("update enforces the If-Match precondition", async () => {
@@ -194,6 +203,7 @@ test("update replaces the image and removes the old object", async () => {
   expect(repository.saveFields).toHaveBeenCalledWith(TAG_ID, {
     name: "React",
     filterable: true,
+    docsUrl: null,
     imageUrl: "https://storage.googleapis.com/bucket/tags/new",
   });
 });
@@ -214,6 +224,7 @@ test("update removes the image when remove_image is true", async () => {
   expect(repository.saveFields).toHaveBeenCalledWith(TAG_ID, {
     name: "React",
     filterable: true,
+    docsUrl: null,
     imageUrl: null,
   });
 });
@@ -288,10 +299,14 @@ test("list returns the page and metadata", async () => {
     total: 1,
     filterable: true,
     limit: 5,
+    image: null,
+    docs: null,
     page: 2,
   });
   expect(repository.findPage).toHaveBeenCalledWith(USER_ID, {
     filterable: true,
+    image: null,
+    docs: null,
     limit: 5,
     page: 2,
   });
@@ -331,4 +346,142 @@ test("get rejects a missing user or tag", async () => {
   await expect(service.get(USER_ID, TAG_ID)).rejects.toMatchObject({ code: "MSG-14" });
 
   await expect(service.get("nope", TAG_ID)).rejects.toMatchObject({ code: "INVALID_ID" });
+});
+
+test("create stores docs_url and clears it when blank", async () => {
+  const { service, repository } = buildService();
+
+  await service.create(USER_ID, {
+    name: "React",
+    docs_url: " https://docs.example.com/react ",
+  });
+  expect(repository.create).toHaveBeenLastCalledWith(
+    expect.objectContaining({ docsUrl: "https://docs.example.com/react" }),
+  );
+
+  await service.create(USER_ID, { name: "Vue", docs_url: "" });
+  expect(repository.create).toHaveBeenLastCalledWith(expect.objectContaining({ docsUrl: null }));
+});
+
+test("update clears docs_url when the part is omitted", async () => {
+  const { service, repository } = buildService();
+  repository.findById.mockResolvedValue(tag({ docsUrl: "https://docs.example.com/react" }));
+
+  await service.update(USER_ID, TAG_ID, null, { name: "React", filterable: "true" });
+
+  expect(repository.saveFields).toHaveBeenCalledWith(
+    TAG_ID,
+    expect.objectContaining({ docsUrl: null }),
+  );
+});
+
+test("update rejects a malformed docs_url before writing", async () => {
+  const { service, repository } = buildService();
+
+  await expect(
+    service.update(USER_ID, TAG_ID, null, {
+      name: "React",
+      filterable: "true",
+      docs_url: "not a url",
+    }),
+  ).rejects.toMatchObject({ code: "INVALID_FIELD" });
+  expect(repository.saveFields).not.toHaveBeenCalled();
+});
+
+test("create appends a tag without an order", async () => {
+  const { service, repository } = buildService();
+  const created = await service.create(USER_ID, { name: "Vue" });
+  const createdId = (repository.create.mock.calls[0][0] as { id: string }).id;
+
+  expect(created.order).toBe(2);
+  expect(repository.renumber).toHaveBeenCalledWith(USER_ID, [TAG_ID, createdId]);
+});
+
+test("create places a tag at the requested order", async () => {
+  const { service, repository } = buildService();
+  const created = await service.create(USER_ID, { name: "Vue", order: "1" });
+  const createdId = (repository.create.mock.calls[0][0] as { id: string }).id;
+
+  expect(created.order).toBe(1);
+  expect(repository.renumber).toHaveBeenCalledWith(USER_ID, [createdId, TAG_ID]);
+});
+
+test("create rejects an order beyond the end of the list", async () => {
+  const { service, repository } = buildService();
+
+  await expect(service.create(USER_ID, { name: "Vue", order: "3" })).rejects.toMatchObject({
+    code: "INVALID_FIELD",
+  });
+  expect(repository.create).not.toHaveBeenCalled();
+});
+
+test("update keeps the order when it is omitted", async () => {
+  const { service, repository } = buildService();
+
+  const updated = await service.update(USER_ID, TAG_ID, null, {
+    name: "Vue",
+    filterable: "true",
+  });
+
+  expect(updated.order).toBe(1);
+  expect(repository.renumber).not.toHaveBeenCalled();
+});
+
+test("update moves a tag to the requested order and renumbers the rest", async () => {
+  const { service, repository } = buildService();
+  const first = "11111111-1111-4111-8111-111111111111";
+  const second = "22222222-2222-4222-8222-222222222222";
+  repository.findById.mockResolvedValue(tag({ order: 4 }));
+  repository.countByUser.mockResolvedValue(4);
+  repository.findByUser.mockResolvedValue([
+    tag({ id: first, order: 1 }),
+    tag({ id: second, order: 2 }),
+    tag({ id: OTHER_ID, order: 3 }),
+    tag({ id: TAG_ID, order: 4 }),
+  ]);
+
+  const updated = await service.update(USER_ID, TAG_ID, null, {
+    name: "React",
+    filterable: "true",
+    order: "2",
+  });
+
+  expect(updated.order).toBe(2);
+  expect(repository.renumber).toHaveBeenCalledWith(USER_ID, [first, TAG_ID, second, OTHER_ID]);
+});
+
+test("update rejects an order beyond the list", async () => {
+  const { service, repository } = buildService();
+
+  await expect(
+    service.update(USER_ID, TAG_ID, null, {
+      name: "React",
+      filterable: "true",
+      order: "2",
+    }),
+  ).rejects.toMatchObject({ code: "INVALID_FIELD" });
+  expect(repository.saveFields).not.toHaveBeenCalled();
+});
+
+test("reorder puts the listed ids first and appends the rest", async () => {
+  const { service, repository } = buildService();
+  const other = "22222222-2222-4222-8222-222222222222";
+  repository.findByUser.mockResolvedValue([
+    tag({ id: TAG_ID, order: 1 }),
+    tag({ id: other, order: 2 }),
+  ]);
+
+  await service.reorder(USER_ID, { ids: [other] });
+
+  expect(repository.renumber).toHaveBeenCalledWith(USER_ID, [other, TAG_ID]);
+});
+
+test("reorder rejects a foreign id without writing", async () => {
+  const { service, repository } = buildService();
+  const foreign = "33333333-3333-4333-8333-333333333333";
+
+  await expect(service.reorder(USER_ID, { ids: [foreign] })).rejects.toMatchObject({
+    code: "MSG-14",
+  });
+  expect(repository.renumber).not.toHaveBeenCalled();
 });

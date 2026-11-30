@@ -17,6 +17,7 @@ export interface InformationInput {
   githubUrl?: string | null;
   gitlabUrl?: string | null;
   linkedinUrl?: string | null;
+  dailyDevUrl?: string | null;
   businessEmail?: string | null;
 }
 
@@ -93,6 +94,7 @@ const readInformation = (record: Record<string, unknown>): InformationInput | Us
     ["githubUrl", "github_url"],
     ["gitlabUrl", "gitlab_url"],
     ["linkedinUrl", "linkedin_url"],
+    ["dailyDevUrl", "daily_dev_url"],
     ["businessEmail", "business_email"],
   ];
 
@@ -189,7 +191,12 @@ export const validateUpdateMe = (body: unknown): Validation<UpdateMeInput> => {
     return { error: invalidFormat() };
   }
 
-  const urls = [information.githubUrl, information.gitlabUrl, information.linkedinUrl];
+  const urls = [
+    information.githubUrl,
+    information.gitlabUrl,
+    information.linkedinUrl,
+    information.dailyDevUrl,
+  ];
   for (const url of urls) {
     if (typeof url !== "string") continue;
     if (url.length > URL_MAX_LENGTH || !isAbsoluteUrl(url)) return { error: invalidUrl() };

@@ -27,6 +27,7 @@ const createService = () => ({
   remove: jest.fn(),
   list: jest.fn(),
   get: jest.fn(),
+  reorder: jest.fn(),
 });
 
 const createMessageRepository = () => ({ getMessage: jest.fn() });
@@ -56,6 +57,8 @@ const tag = {
   name: "React",
   filterable: true,
   imageUrl: "https://storage.googleapis.com/bucket/tags/id",
+  docsUrl: null,
+  order: 3,
 };
 
 const multipartRequest = (content: Buffer) => {
@@ -110,7 +113,9 @@ test("create responds 201 with the serialized tag", async () => {
     id: "tag-id",
     name: "React",
     filterable: true,
+    docs_url: null,
     image_url: "https://storage.googleapis.com/bucket/tags/id",
+    order: 3,
   });
 });
 
@@ -185,10 +190,34 @@ test("remove responds 204", async () => {
   expect(response.send).toHaveBeenCalledWith();
 });
 
+test("reorder answers 204 with an empty body", async () => {
+  const { controller, service } = buildController();
+  const response = createResponse();
+  service.reorder.mockResolvedValue(undefined);
+
+  await call(
+    controller.reorder,
+    { userId: "user-id", body: { ids: ["tag-id"] }, query: {} },
+    response,
+  );
+
+  expect(service.reorder).toHaveBeenCalledWith("user-id", { ids: ["tag-id"] });
+  expect(response.status).toHaveBeenCalledWith(204);
+  expect(response.send).toHaveBeenCalledWith();
+});
+
 test("list responds 200 with items, meta and a public cache header", async () => {
   const { controller, service } = buildController();
   const response = createResponse();
-  service.list.mockResolvedValue({ items: [tag], total: 3, filterable: null, limit: 2, page: 2 });
+  service.list.mockResolvedValue({
+    items: [tag],
+    total: 3,
+    filterable: null,
+    image: null,
+    docs: null,
+    limit: 2,
+    page: 2,
+  });
 
   await call(
     controller.list,
@@ -205,9 +234,19 @@ test("list responds 200 with items, meta and a public cache header", async () =>
         name: "React",
         filterable: true,
         image_url: "https://storage.googleapis.com/bucket/tags/id",
+        docs_url: null,
+        order: 3,
       },
     ],
-    meta: { filterable: null, page: 2, limit: 2, total: 3, total_pages: 2 },
+    meta: {
+      filterable: null,
+      image: null,
+      docs: null,
+      page: 2,
+      limit: 2,
+      total: 3,
+      total_pages: 2,
+    },
   });
 });
 
@@ -384,7 +423,23 @@ test("the router wires the tag endpoints", () => {
     createUserLookup(),
   );
 
-  expect(router.stack).toHaveLength(5);
+  expect(router.stack).toHaveLength(6);
   expect(unauthorized).toBeDefined();
   expect((controller as unknown as AuthenticatedRequest).userId).toBeUndefined();
+});
+
+test("the order route is registered before the id route", () => {
+  const { controller } = buildController();
+  const router = tagRouter(
+    controller,
+    {} as Jwt,
+    createMessageRepository() as unknown as MessageRepository,
+    createUserLookup(),
+  );
+  const paths = router.stack.map((layer) => layer.route?.path);
+  const orderIndex = paths.indexOf("/portfolio/tags/order");
+  const idIndex = paths.indexOf("/portfolio/tags/:id");
+
+  expect(orderIndex).toBeGreaterThanOrEqual(0);
+  expect(orderIndex).toBeLessThan(idIndex);
 });

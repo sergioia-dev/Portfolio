@@ -44,6 +44,14 @@ const invalidQueryParam = () =>
 const missingField = (field: string) =>
   new CertificationError("MISSING_FIELD", 400, `Missing required field: ${field}.`);
 
+const translationsRequired = () =>
+  new CertificationError("MISSING_FIELD", 400, "At least one translation is required.");
+
+const languageNotFound = () =>
+  new CertificationError("MSG-6", 400, "The specified language does not exist.");
+
+const duplicateLanguage = () =>
+  new CertificationError("MSG-7", 400, "The same language cannot be repeated.");
 const invalidField = (field: string) =>
   new CertificationError("INVALID_FIELD", 400, `Invalid value for field: ${field}.`);
 
@@ -72,6 +80,7 @@ const certificationNotFound = () =>
 export {
   CertificationError,
   certificationNotFound,
+  duplicateLanguage,
   featureForbidden,
   invalidCertificationId,
   invalidDescription,
@@ -81,8 +90,10 @@ export {
   invalidQueryParam,
   invalidTitle,
   invalidUserId,
+  languageNotFound,
   missingField,
   titleTaken,
+  translationsRequired,
   unauthorized,
   unsupportedMediaType,
   userNotFound,

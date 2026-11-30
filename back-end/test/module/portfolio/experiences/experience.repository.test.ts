@@ -72,7 +72,7 @@ test("findById loads the experience with its translations", async () => {
   await expect(repository.findById(EXPERIENCE_ID)).resolves.toEqual({ id: EXPERIENCE_ID });
   expect(experience.findOne).toHaveBeenCalledWith({
     where: { id: EXPERIENCE_ID },
-    relations: { translations: true },
+    relations: { translations: true, tags: true },
   });
 });
 
@@ -85,6 +85,8 @@ test("create saves the experience and then its translations", async () => {
     websiteUrl: null,
     startDate: "2020-01-01",
     endDate: null,
+    imageUrl: null,
+    order: 1,
     translations: [{ languageId: LANGUAGE_ID, title: "Developer", description: "Built things" }],
   });
 
@@ -94,6 +96,8 @@ test("create saves the experience and then its translations", async () => {
     websiteUrl: null,
     startDate: "2020-01-01",
     endDate: null,
+    imageUrl: null,
+    order: 1,
   });
   expect(translation.save).toHaveBeenCalledWith([
     {
@@ -116,11 +120,13 @@ test("saveFields updates the experience row", async () => {
     websiteUrl: null,
     startDate: "2020-01-01",
     endDate: null,
+    imageUrl: null,
+    order: 1,
   });
 
   expect(experience.update).toHaveBeenCalledWith(
     { id: EXPERIENCE_ID },
-    { websiteUrl: null, startDate: "2020-01-01", endDate: null },
+    { websiteUrl: null, startDate: "2020-01-01", endDate: null, imageUrl: null, order: 1 },
   );
 });
 
@@ -173,7 +179,7 @@ test("findReadOne filters by user and language", async () => {
       user: { id: USER_ID },
       translations: { languageId: LANGUAGE_ID },
     },
-    relations: { translations: true },
+    relations: { translations: true, tags: true },
   });
 });
 
@@ -195,8 +201,8 @@ test("findReadPage paginates and sorts the results", async () => {
       user: { id: USER_ID },
       translations: { languageId: LANGUAGE_ID },
     },
-    relations: { translations: true },
-    order: { startDate: "DESC", id: "DESC" },
+    relations: { translations: true, tags: true },
+    order: { order: "ASC", startDate: "DESC", id: "DESC" },
     skip: 40,
     take: 20,
   });
@@ -204,8 +210,8 @@ test("findReadPage paginates and sorts the results", async () => {
 
 test("findReadPage maps every sort option to its order", async () => {
   const orders: Record<string, unknown> = {
-    start_date_desc: { startDate: "DESC", id: "DESC" },
-    start_date_asc: { startDate: "ASC", id: "ASC" },
+    start_date_desc: { order: "ASC", startDate: "DESC", id: "DESC" },
+    start_date_asc: { order: "ASC", startDate: "ASC", id: "ASC" },
   };
 
   for (const [sort, order] of Object.entries(orders)) {

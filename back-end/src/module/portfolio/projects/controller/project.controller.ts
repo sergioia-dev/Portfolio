@@ -106,6 +106,15 @@ export default class ProjectController {
     }
   };
 
+  reorder: RequestHandler = async (request, response) => {
+    try {
+      await this.service.reorder(requireUserId(request), request.body);
+      response.status(204).send();
+    } catch (error) {
+      await this.sendError(error, readLanguage(request), response);
+    }
+  };
+
   list: RequestHandler = async (request, response) => {
     try {
       const page = await this.service.list(request.params.userId, request.query);

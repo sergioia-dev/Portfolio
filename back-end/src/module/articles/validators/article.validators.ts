@@ -4,6 +4,7 @@ import {
   invalidDescription,
   invalidField,
   invalidId,
+  invalidImage,
   invalidQueryParam,
   invalidTitle,
   invalidUserId,
@@ -28,7 +29,8 @@ export type SortOption = "updated_at_desc" | "updated_at_asc" | "title_asc";
 
 export interface ListFilter {
   language: string;
-  tagId: string | null;
+  tagIds: string[];
+  match: string | null;
 }
 
 export interface ListPaging {
@@ -47,6 +49,10 @@ const DEFAULT_PAGE = 1;
 const DEFAULT_SORT: SortOption = "updated_at_desc";
 const SORT_OPTIONS: SortOption[] = ["updated_at_desc", "updated_at_asc", "title_asc"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_LIST_TAGS = 20;
+const MATCH_MAX_LENGTH = 100;
+const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const MULTIPART_JSON_FIELDS = ["translations", "tag_ids"];
 
 const readRecord = (value: unknown): Record<string, unknown> | null =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -73,6 +79,55 @@ const isAbsentOrEmpty = (value: unknown): boolean =>
   value === undefined || value === null || value === "";
 
 export const isArticleId = (value: string): boolean => UUID_PATTERN.test(value);
+
+export type ImageFormat = { extension: string; contentType: string };
+
+export const detectImageFormat = (data: Buffer): ImageFormat | null => {
+  const isJpeg = data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+  const isPng =
+    data.length >= 8 &&
+    data[0] === 0x89 &&
+    data[1] === 0x50 &&
+    data[2] === 0x4e &&
+    data[3] === 0x47;
+  const isWebp =
+    data.length >= 12 &&
+    data.toString("ascii", 0, 4) === "RIFF" &&
+    data.toString("ascii", 8, 12) === "WEBP";
+  if (isJpeg) return { extension: "jpg", contentType: "image/jpeg" };
+  if (isPng) return { extension: "png", contentType: "image/png" };
+  if (isWebp) return { extension: "webp", contentType: "image/webp" };
+  return null;
+};
+
+export const validateImage = (data: Buffer | undefined): Validation<Buffer | null> => {
+  if (data === undefined) return { value: null };
+  if (data.length === 0 || data.length > IMAGE_MAX_BYTES || detectImageFormat(data) === null) {
+    return { error: invalidImage() };
+  }
+  return { value: data };
+};
+
+export const parseMultipartFields = (body: unknown): Validation<Record<string, unknown>> => {
+  const record = readRecord(body);
+  if (record === null) return { error: invalidField("body") };
+
+  const parsed: Record<string, unknown> = {};
+  for (const field of MULTIPART_JSON_FIELDS) {
+    const value = record[field];
+    if (value === undefined) continue;
+    if (typeof value !== "string") {
+      parsed[field] = value;
+      continue;
+    }
+    try {
+      parsed[field] = JSON.parse(value);
+    } catch {
+      return { error: invalidField(field) };
+    }
+  }
+  return { value: parsed };
+};
 
 export const validateArticleId = (id: string): void => {
   if (!isArticleId(id)) throw invalidId();
@@ -181,12 +236,23 @@ export const validateListFilter = (
   const matched = matchLanguage(language, languageNames);
   if (matched === null) return { error: languageNotFound() };
 
-  const tagId = record?.tag_id;
-  if (tagId === undefined) return { value: { language: matched, tagId: null } };
-  if (typeof tagId !== "string" || !UUID_PATTERN.test(tagId)) {
+  const rawTagIds = record?.tag_id;
+  const tagIdList =
+    rawTagIds === undefined ? [] : Array.isArray(rawTagIds) ? rawTagIds : [rawTagIds];
+  if (tagIdList.length > MAX_LIST_TAGS) return { error: invalidQueryParam() };
+  if (tagIdList.some((value) => typeof value !== "string" || !UUID_PATTERN.test(value))) {
     return { error: invalidId() };
   }
-  return { value: { language: matched, tagId } };
+  const tagIds = [...new Set(tagIdList as string[])];
+
+  const rawMatch = record?.match;
+  if (rawMatch !== undefined && typeof rawMatch !== "string") {
+    return { error: invalidQueryParam() };
+  }
+  const match = rawMatch?.trim() ?? "";
+  if (match.length > MATCH_MAX_LENGTH) return { error: invalidQueryParam() };
+
+  return { value: { language: matched, tagIds, match: match === "" ? null : match } };
 };
 
 export const validateListPaging = (query: unknown): Validation<ListPaging> => {

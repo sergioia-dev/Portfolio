@@ -22,6 +22,12 @@ export const tagRouter = (
     controller.create,
   );
   router.put(
+    "/portfolio/tags/order",
+    authenticated,
+    requireFeature("PORTFOLIO_UPDATE", messageRepository),
+    controller.reorder,
+  );
+  router.put(
     "/portfolio/tags/:id",
     authenticated,
     requireFeature("PORTFOLIO_UPDATE", messageRepository),

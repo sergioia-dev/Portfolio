@@ -3,7 +3,7 @@ import type Jwt from "../../../shared/security/jwt/jwt";
 import { requireAuth, type UserLookup } from "../../auth/controller/auth.controller";
 import type MessageRepository from "../../auth/repository/message.repository";
 import type ArticleController from "../controller/article.controller";
-import { requireFeature, requireJson } from "../controller/article.controller";
+import { requireFeature } from "../controller/article.controller";
 
 export const articleRouter = (
   controller: ArticleController,
@@ -13,18 +13,17 @@ export const articleRouter = (
 ): Router => {
   const router = Router();
   const authenticated = requireAuth(jwt, messageRepository, userLookup);
-  const json = requireJson(messageRepository);
 
   router.post(
     "/portfolio/articles",
-    json,
+    controller.parseMultipart,
     authenticated,
     requireFeature("ARTICLE_CREATE", messageRepository),
     controller.create,
   );
   router.put(
     "/portfolio/articles/:id",
-    json,
+    controller.parseMultipart,
     authenticated,
     requireFeature("ARTICLE_UPDATE", messageRepository),
     controller.update,

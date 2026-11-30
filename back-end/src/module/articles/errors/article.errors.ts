@@ -19,7 +19,14 @@ export const unsupportedMediaType = (): ArticleError =>
   new ArticleError(
     "UNSUPPORTED_MEDIA_TYPE",
     415,
-    "Unsupported content type. The request body must be application/json.",
+    "Unsupported content type. The request body must be multipart/form-data.",
+  );
+
+export const invalidImage = (): ArticleError =>
+  new ArticleError(
+    "INVALID_IMAGE",
+    400,
+    "Invalid image. It must be a JPEG, PNG or WebP file of at most 5 MB.",
   );
 
 export const userNotFound = (): ArticleError => new ArticleError("MSG-4", 404, "User not found");
