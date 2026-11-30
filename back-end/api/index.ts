@@ -6,7 +6,9 @@ import functionalitySeeder from "../database/seeder/functionality_seeder";
 import languageSeeder from "../database/seeder/language_seeder";
 import providerSeeder from "../database/seeder/provider_seeder";
 import roleSeeder from "../database/seeder/role_seeder";
-import dataSource from "../src/shared/database/data-source";
+
+type App = typeof import("../src/app")["default"];
+type DataSource = typeof import("../src/shared/database/data-source")["default"];
 
 const SEEDERS = [
   providerSeeder,
@@ -18,11 +20,25 @@ const SEEDERS = [
 ];
 
 let ready: Promise<void> | null = null;
+let appPromise: Promise<App> | null = null;
+
+const fail = (response: ServerResponse, code: string, error: unknown) => {
+  console.error(`!!! ${code} :\n`, error);
+  response.statusCode = 500;
+  response.setHeader("Content-Type", "application/json");
+  response.end(JSON.stringify({ code, message: `${error}` }));
+};
 
 const prepare = async () => {
+  const dataSource: DataSource = (await import("../src/shared/database/data-source")).default;
   if (!dataSource.isInitialized) await dataSource.initialize();
   await dataSource.runMigrations();
   for (const seeder of SEEDERS) await seeder(dataSource);
+};
+
+const loadApp = async () => {
+  appPromise ??= import("../src/app").then((module) => module.default);
+  return await appPromise;
 };
 
 export default async function handler(request: IncomingMessage, response: ServerResponse) {
@@ -33,13 +49,18 @@ export default async function handler(request: IncomingMessage, response: Server
     });
     await ready;
   } catch (error) {
-    console.error("!!! Error preparing database :\n", error);
-    response.statusCode = 500;
-    response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify({ code: "DATABASE_UNAVAILABLE", message: "Database unavailable" }));
+    fail(response, "DATABASE_UNAVAILABLE", error);
     return;
   }
 
-  const app = (await import("../src/app")).default;
+  let app: App;
+  try {
+    app = await loadApp();
+  } catch (error) {
+    appPromise = null;
+    fail(response, "BOOTSTRAP_FAILED", error);
+    return;
+  }
+
   app(request as Parameters<typeof app>[0], response as Parameters<typeof app>[1]);
 }
