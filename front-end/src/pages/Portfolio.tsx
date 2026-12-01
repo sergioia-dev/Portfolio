@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PageLayout } from "../shared/components/PageLayout/PageLayout";
 import type { PageLayoutProps } from "../shared/components/PageLayout/PageLayout";
-import { useOwnerContributions } from "../shared/hooks/useContributions";
-import { useOwnerCertifications } from "../shared/hooks/useCertifications";
-import { useOwnerExperiences } from "../shared/hooks/useExperiences";
-import { useOwnerProjects } from "../shared/hooks/useProjects";
-import { useOwnerTags } from "../shared/hooks/useTags";
-import { useUser } from "../shared/hooks/useUser";
-import { useFeaturedArticles } from "../shared/hooks/useFeaturedArticles";
+import { useOwnerPortfolio } from "../shared/hooks/usePortfolio";
 import { portfolioText } from "./portfolioText";
 import styles from "./Portfolio.module.css";
 
@@ -21,20 +15,21 @@ export function Portfolio({
   handleTheme,
 }: PageLayoutProps) {
   const text = portfolioText[language];
-  const { user } = useUser();
+  const {
+    user,
+    tags,
+    experiences: experienceItems,
+    projects: projectItems,
+    contributions: contributionItems,
+    certifications: certificationItems,
+    articles: featuredArticles,
+  } = useOwnerPortfolio(language);
   const email = user?.information?.business_email ?? user?.email ?? null;
-  const tags = useOwnerTags();
-  const { experiences: experienceItems } = useOwnerExperiences(language);
-  const { projects: projectItems } = useOwnerProjects(language);
-  const { contributions: contributionItems } = useOwnerContributions(language);
-  const { certifications: certificationItems } =
-    useOwnerCertifications(language);
-  const { articles: featuredArticles } = useFeaturedArticles(language);
   const [projectIndex, setProjectIndex] = useState(0);
   const [articleIndex, setArticleIndex] = useState(0);
   const activeArticle =
     featuredArticles.length > 0 ? articleIndex % featuredArticles.length : 0;
-  const showSkills = tags.tags.length > 0;
+  const showSkills = tags.length > 0;
   const showExperiences = experienceItems.length > 0;
   const showProjects = projectItems.length > 0;
   const showContributions = contributionItems.length > 0;
@@ -213,7 +208,7 @@ export function Portfolio({
             {text.skills}
           </h2>
           <div className={styles.skillsGrid}>
-            {tags.tags.map((tag) => {
+            {tags.map((tag) => {
               const content = (
                 <>
                   {tag.image_url != null && (

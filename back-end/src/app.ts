@@ -35,6 +35,9 @@ import ProjectController from "./module/portfolio/projects/controller/project.co
 import ProjectRepository from "./module/portfolio/projects/repository/project.repository";
 import { projectRouter } from "./module/portfolio/projects/routes/project.routes";
 import ProjectService from "./module/portfolio/projects/service/project.service";
+import SummaryController from "./module/portfolio/summary/controller/summary.controller";
+import { summaryRouter } from "./module/portfolio/summary/routes/summary.routes";
+import SummaryService from "./module/portfolio/summary/service/summary.service";
 import TagController from "./module/portfolio/tags/controller/tag.controller";
 import TagRepository from "./module/portfolio/tags/repository/tag.repository";
 import { tagRouter } from "./module/portfolio/tags/routes/tag.routes";
@@ -43,6 +46,8 @@ import UserController from "./module/users/controller/user.controller";
 import UserRepository from "./module/users/repository/user.repository";
 import { userRouter } from "./module/users/routes/user.routes";
 import UserService from "./module/users/service/user.service";
+import { createPortfolioCache } from "./shared/cache/portfolio_cache";
+import { invalidatePortfolioCache } from "./shared/cache/portfolio_cache_invalidation";
 import dataSource from "./shared/database/data-source";
 import environment from "./shared/security/configuration/environment";
 import Jwt from "./shared/security/jwt/jwt";
@@ -56,38 +61,41 @@ const authController = new AuthController(
   new AuthService(new AuthRepository(dataSource), jwt, new BcryptPasswordHasher()),
   messageRepository,
 );
-const experienceController = new ExperienceController(
-  new ExperienceService(new ExperienceRepository(dataSource)),
-  messageRepository,
-);
-const tagController = new TagController(
-  new TagService(new TagRepository(dataSource)),
-  messageRepository,
-);
+const userService = new UserService(userRepository, dataSource, new BcryptPasswordHasher());
+const experienceService = new ExperienceService(new ExperienceRepository(dataSource));
+const tagService = new TagService(new TagRepository(dataSource));
+const certificationService = new CertificationService(new CertificationRepository(dataSource));
+const projectService = new ProjectService(new ProjectRepository(dataSource));
+const contributionService = new ContributionService(new ContributionRepository(dataSource));
+const articleService = new ArticleService(new ArticleRepository(dataSource));
+const portfolioCache = createPortfolioCache(dataSource);
+const experienceController = new ExperienceController(experienceService, messageRepository);
+const tagController = new TagController(tagService, messageRepository);
 const certificationController = new CertificationController(
-  new CertificationService(new CertificationRepository(dataSource)),
+  certificationService,
   messageRepository,
 );
-const projectController = new ProjectController(
-  new ProjectService(new ProjectRepository(dataSource)),
-  messageRepository,
-);
-const contributionController = new ContributionController(
-  new ContributionService(new ContributionRepository(dataSource)),
-  messageRepository,
-);
-const userController = new UserController(
-  new UserService(userRepository, dataSource, new BcryptPasswordHasher()),
+const projectController = new ProjectController(projectService, messageRepository);
+const contributionController = new ContributionController(contributionService, messageRepository);
+const userController = new UserController(userService, messageRepository);
+const summaryController = new SummaryController(
+  new SummaryService(
+    userService,
+    tagService,
+    experienceService,
+    projectService,
+    contributionService,
+    certificationService,
+    articleService,
+    portfolioCache,
+  ),
   messageRepository,
 );
 const administrationController = new AdministrationController(
   new AdministrationService(new AdministrationRepository(dataSource)),
   messageRepository,
 );
-const articleController = new ArticleController(
-  new ArticleService(new ArticleRepository(dataSource)),
-  messageRepository,
-);
+const articleController = new ArticleController(articleService, messageRepository);
 const commentController = new CommentController(
   new CommentService(new CommentRepository(dataSource)),
   messageRepository,
@@ -107,12 +115,14 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(speedLimiter);
 app.use(requestLimiter);
+app.use(invalidatePortfolioCache(portfolioCache));
 app.use("/auth", authRouter(authController));
 app.use(
   "/users/administration",
   administrationRouter(administrationController, jwt, messageRepository, userRepository),
 );
 app.use("/users", userRouter(userController, jwt, messageRepository, userRepository));
+app.use(summaryRouter(summaryController));
 app.use(experienceRouter(experienceController, jwt, messageRepository, userRepository));
 app.use(tagRouter(tagController, jwt, messageRepository, userRepository));
 app.use(certificationRouter(certificationController, jwt, messageRepository, userRepository));
