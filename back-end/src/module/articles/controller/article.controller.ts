@@ -115,7 +115,7 @@ export const serializeArticle = (article: ArticleDetailResponse): Record<string,
   translations: article.translations.map(serializeTranslation),
 });
 
-const serializeSummary = (article: ArticleSummaryResponse): Record<string, unknown> => ({
+export const serializeSummary = (article: ArticleSummaryResponse): Record<string, unknown> => ({
   id: article.id,
   image_url: article.imageUrl,
   tags: serializeTags(article.tags),
