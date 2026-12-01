@@ -86,3 +86,14 @@ In this section we would list the contributions of the user
 * Update a contribution.
 * Delete a contribution.
 
+
+## Portfolio summary
+
+Read-only aggregate of the public portfolio of one user, built for the portfolio page so it does not need one request per section.
+
+[Endpoints](./SUMMARY/SUMMARY_ENDPOINTS.md)
+
+### Functionalities
+
+* Retrieve the user, tags, experiences, projects, contributions, certifications and the 3 most recent articles in one request.
+* Sections use fixed defaults (`sort`, `limit`, filters); only `language` is accepted as a query parameter.

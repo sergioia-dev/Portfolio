@@ -53,7 +53,7 @@ const requireUserId = (request: Request): string => {
   return userId;
 };
 
-const serialize = (tag: Tag) => ({
+export const serialize = (tag: Tag) => ({
   id: tag.id,
   name: tag.name,
   filterable: tag.filterable,

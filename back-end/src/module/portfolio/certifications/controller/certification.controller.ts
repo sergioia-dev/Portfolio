@@ -59,7 +59,7 @@ const readDocument = (request: Request): Buffer | undefined => {
   return files.document?.[0]?.buffer;
 };
 
-const serialize = (certification: CertificationResponse) => ({
+export const serialize = (certification: CertificationResponse) => ({
   id: certification.id,
   document_url: certification.documentUrl,
   translation: certification.translation,
