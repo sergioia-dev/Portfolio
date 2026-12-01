@@ -109,6 +109,15 @@ app.use(
     credentials: true,
   }),
 );
+app.use((request, response, next) => {
+  const safe = ["GET", "HEAD", "OPTIONS"].includes(request.method);
+  const origin = request.headers.origin;
+  if (!safe && origin && !environment.ALLOWED_ORIGINS.includes(origin)) {
+    response.status(403).json({ code: "FORBIDDEN", message: "Origin not allowed" });
+    return;
+  }
+  next();
+});
 app.use(helmet());
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));

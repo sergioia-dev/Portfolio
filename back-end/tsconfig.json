@@ -19,7 +19,7 @@
     //   "@prisma/client": ["node_modules/@prisma/client"]
     // }
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "api/**/*"],
   "exclude": [
     "node_modules",
     "build",

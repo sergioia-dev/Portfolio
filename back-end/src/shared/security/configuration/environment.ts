@@ -9,6 +9,7 @@ const FIREBASE_SERVICE_ACCOUNT: string | null =
   String(process.env.FIREBASE_SERVICE_ACCOUNT) || null;
 const FIREBASE_STORAGE_BUCKET: string | null = String(process.env.FIREBASE_STORAGE_BUCKET) || null;
 const ALLOWED_ORIGINS_RAW: string | null = process.env.ALLOWED_ORIGINS || null;
+const COOKIE_DOMAIN: string | null = process.env.COOKIE_DOMAIN || null;
 
 if (
   MODE == null ||
@@ -38,4 +39,5 @@ export default {
   ALLOWED_ORIGINS: ALLOWED_ORIGINS_RAW.split(",")
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0),
+  COOKIE_DOMAIN: COOKIE_DOMAIN,
 };

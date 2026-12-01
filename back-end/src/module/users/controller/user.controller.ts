@@ -3,6 +3,7 @@ import multer from "multer";
 import {
   type AuthenticatedRequest,
   PERMISSIONS_COOKIE,
+  SESSION_CLEAR_OPTIONS,
   SESSION_COOKIE_OPTIONS,
   USERNAME_COOKIE,
 } from "../../auth/controller/auth.controller";
@@ -122,8 +123,8 @@ export default class UserController {
       await this.service.deleteMe(requireUserId(request));
       response.clearCookie("accessToken", { path: "/" });
       response.clearCookie("refreshToken", { path: "/" });
-      response.clearCookie(PERMISSIONS_COOKIE, { path: "/" });
-      response.clearCookie(USERNAME_COOKIE, { path: "/" });
+      response.clearCookie(PERMISSIONS_COOKIE, SESSION_CLEAR_OPTIONS);
+      response.clearCookie(USERNAME_COOKIE, SESSION_CLEAR_OPTIONS);
       response.status(204).send();
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);

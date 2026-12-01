@@ -1,4 +1,5 @@
 import type { CookieOptions, Request, RequestHandler, Response } from "express";
+import environment from "../../../shared/security/configuration/environment";
 import type Jwt from "../../../shared/security/jwt/jwt";
 import { AuthError, unauthorized } from "../errors/auth.errors";
 import type MessageRepository from "../repository/message.repository";
@@ -28,7 +29,15 @@ const COOKIE_OPTIONS: CookieOptions = {
 
 export const PERMISSIONS_COOKIE = "permissions";
 export const USERNAME_COOKIE = "username";
-export const SESSION_COOKIE_OPTIONS: CookieOptions = { ...COOKIE_OPTIONS, httpOnly: false };
+const SESSION_DOMAIN: CookieOptions = environment.COOKIE_DOMAIN
+  ? { domain: environment.COOKIE_DOMAIN }
+  : {};
+export const SESSION_COOKIE_OPTIONS: CookieOptions = {
+  ...COOKIE_OPTIONS,
+  httpOnly: false,
+  ...SESSION_DOMAIN,
+};
+export const SESSION_CLEAR_OPTIONS: CookieOptions = { path: "/", ...SESSION_DOMAIN };
 
 const readCookie = (request: Request, name: string): string | null =>
   ((request.cookies as Record<string, string> | undefined)?.[name] as string | undefined) ?? null;
@@ -131,8 +140,8 @@ export default class AuthController {
   logout: RequestHandler = (_request, response) => {
     response.clearCookie("accessToken", { path: "/" });
     response.clearCookie("refreshToken", { path: "/" });
-    response.clearCookie(PERMISSIONS_COOKIE, { path: "/" });
-    response.clearCookie(USERNAME_COOKIE, { path: "/" });
+    response.clearCookie(PERMISSIONS_COOKIE, SESSION_CLEAR_OPTIONS);
+    response.clearCookie(USERNAME_COOKIE, SESSION_CLEAR_OPTIONS);
     response.status(200).json({ success: true });
   };
 }

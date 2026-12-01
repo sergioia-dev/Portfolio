@@ -112,10 +112,10 @@ test("docs_url defaults to null and only accepts absolute urls", () => {
 
 test("list query defaults to no restriction", () => {
   expect(validateListQuery(undefined)).toEqual({
-    value: { filterable: null, image: null, docs: null, limit: 20, page: 1 },
+    value: { filterable: null, image: null, docs: null, limit: 30, page: 1 },
   });
   expect(validateListQuery({ filterable: "false", image: "false", docs: "false" })).toEqual({
-    value: { filterable: null, image: null, docs: null, limit: 20, page: 1 },
+    value: { filterable: null, image: null, docs: null, limit: 30, page: 1 },
   });
 });
 

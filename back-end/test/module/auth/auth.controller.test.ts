@@ -114,7 +114,12 @@ test("login sets both HttpOnly cookies and responds 200", async () => {
 
   await call(controller.login, { body: { email: "john@example.com" } }, response);
 
-  const cookieOptions = { httpOnly: true, secure: true, sameSite: "strict", path: "/" };
+  const cookieOptions = {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    path: "/",
+  };
   expect(response.cookie).toHaveBeenCalledWith("accessToken", "access-token", cookieOptions);
   expect(response.cookie).toHaveBeenCalledWith("refreshToken", "refresh-token", cookieOptions);
   expect(response.cookie).toHaveBeenCalledWith("permissions", "READ_BLOGS", {
@@ -151,7 +156,12 @@ test("refresh reads the refresh cookie and sets a new access cookie", async () =
   expect(response.cookie).toHaveBeenCalledWith(
     "accessToken",
     "new-access-token",
-    expect.objectContaining({ httpOnly: true, secure: true, sameSite: "strict", path: "/" }),
+    expect.objectContaining({
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/",
+    }),
   );
   expect(response.status).toHaveBeenCalledWith(200);
 });
@@ -384,5 +394,22 @@ test("requireAuth localizes the unauthorized message", async () => {
   expect(response.json).toHaveBeenCalledWith({
     code: "UNAUTHORIZED",
     message: "No autorizado",
+  });
+});
+
+test("session cookies carry the configured domain", () => {
+  process.env.COOKIE_DOMAIN = ".sergioia.dev";
+  let options: Record<string, unknown> | undefined;
+  jest.isolateModules(() => {
+    options = require("../../../src/module/auth/controller/auth.controller").SESSION_COOKIE_OPTIONS;
+  });
+  delete process.env.COOKIE_DOMAIN;
+
+  expect(options).toMatchObject({
+    httpOnly: false,
+    secure: true,
+    sameSite: "strict",
+    path: "/",
+    domain: ".sergioia.dev",
   });
 });
