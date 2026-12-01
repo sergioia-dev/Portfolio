@@ -10,7 +10,7 @@ export interface TagsState {
   reload: () => void;
 }
 
-const TAGS_QUERY = "?docs=true&image=true&filterable=true&limit=20";
+const TAGS_QUERY = "?docs=true&image=true&filterable=true&limit=30";
 
 export function useOwnerTags(query: string = TAGS_QUERY): TagsState {
   const [state, setState] = useState<{ status: TagsStatus; tags: Tag[] }>({
