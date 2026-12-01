@@ -1,346 +1,219 @@
 # Portfolio & Personal Blog
 
-A sophisticated full-stack web application that serves as both a professional portfolio showcase and a technical blog platform. Built with modern technologies, comprehensive documentation, and **Nix-based reproducible development environments** for seamless developer onboarding.
+Full-stack portfolio and blog platform: a React 19 + TypeScript single-page app, an Express 5 + TypeScript REST API, and PostgreSQL through TypeORM migrations. The API runs as a Vercel serverless function, and the whole project ships with a **Nix development shell** so the toolchain (Node, pnpm, PostgreSQL, podman) is reproduced identically on every machine.
 
 ## Project Overview
 
-This is a comprehensive portfolio and personal blog platform that demonstrates advanced web development skills through:
+- **Multi-language content**: English and Spanish rows side by side, selected with a `language` query parameter
+- **Portfolio**: experiences, projects, contributions, certifications, tags, and a blog, all authored by one owner account
+- **Single-request portfolio page**: `GET /users/:userId/portfolio` returns every section in one payload
+- **Postgres-backed cache**: that payload is stored as a JSON snapshot per user + language for one hour, invalidated by the write endpoints
+- **Authentication**: JWT access/refresh tokens in cookies, role/functionality based authorization, Google sign-in through Firebase
+- **Theming**: Gruvbox (light/dark) and Catppuccin (mocha/latte) driven by CSS custom properties
+- **Reproducible environment**: Nix shell and a Nix-built PostgreSQL container image
 
-- **Multi-language Support**: English and Spanish content with seamless switching
-- **Responsive Design**: Mobile-first approach with multiple theme options
-- **Modern Architecture**: Clean separation of concerns with robust documentation
-- **Reproducible Development**: Nix-based development environments for zero-setup onboarding
-- **Professional Portfolio**: Project showcase with live demos and source code links
-- **Technical Blog**: Knowledge sharing through well-organized blog posts
-
-## 🔧 Nix Development Environment
-
-This project features **reproducible Nix development shells** that eliminate manual setup and ensure consistent environments across all developers. No need to install Node.js, PostgreSQL, or configure environment variables manually.
-
-### Available Development Shells
-
-| Shell        | Purpose                        | Tools Included                                   | Environment Variables                                     |
-| ------------ | ------------------------------ | ------------------------------------------------ | --------------------------------------------------------- |
-| **Backend**  | Full-stack backend development | Node.js, PostgreSQL, TypeScript, Prettier, Biome | Pre-configured database credentials, development settings |
-| **Frontend** | Frontend development           | Node.js, Prettier, Biome                         | Optimized for frontend workflow                           |
-
-### Key Benefits
-
-- **🚀 Zero Setup**: New developers can start coding in minutes, not hours
-- **🔄 Reproducibility**: Identical environments across all machines and platforms
-- **📦 Version Consistency**: Fixed Node.js, PostgreSQL, and tool versions
-- **🛡️ Isolation**: No system-wide package conflicts or version mismatches
-- **⚡ Integrated Database**: Built-in PostgreSQL management with external flake
-
-### Database Management Apps
-
-The flake provides convenient database management commands:
-
-- **Start Database**: `nix run .#db-start` - Launch PostgreSQL service
-- **Stop Database**: `nix run .#db-stop` - Shutdown PostgreSQL service
-- **Reset Database**: `nix run .#db-reset` - Fresh database with clean slate
-
-### Quick Commands
-
-```bash
-# Enter backend development environment
-nix develop .#Backend
-
-# Enter frontend development environment
-nix develop .#Frontend
-
-# Build backend as Nix package
-nix build .#Backend
-
-# Run backend directly (after build)
-nix run .#Backend
-```
-
-**Getting Started with Nix** requires [installing Nix with flakes](https://nixos.org/download.html) enabled. Once installed, you have instant access to a complete development environment without any additional setup.
-
-## Architecture Overview
-
-The application follows a modern three-tier architecture with comprehensive documentation:
+## Repository Layout
 
 ```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Front-End    │    │    Back-End    │    │    Database    │
-│   (React)       │◄──►│   (Express.js)  │◄──►│  (PostgreSQL)  │
-├─────────────────┤    ├─────────────────┤    ├─────────────────┤
-│ • Multi-language │    │ • RESTful API   │    │ • Multilingual  │
-│ • Theme System  │    │ • Security      │    │ • Schema Sync   │
-│ • Components    │    │ • Rate Limiting │    │ • TypeORM       │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
+Portfolio/
+├── back-end/    Express 5 + TypeScript API (pnpm)
+├── front-end/   React 19 + TypeScript SPA (npm)
+├── docs/        Architecture and endpoint documentation
+├── nix/         Development shell and PostgreSQL image definitions
+└── .githooks/   Pre-commit checks (front-end build, back-end lint + tests)
 ```
-
-![Project Architecture](./docs/img/project-architecture.png)
-
-## Documentation Structure
-
-This project maintains comprehensive, architecture-focused documentation organized by component:
-
-### Front-End Documentation ([`docs/front-end/`](./docs/front-end/))
-
-**React-based user interface with modern web standards**
-
-| Document                                                 | Focus                 | Key Topics                                           |
-| -------------------------------------------------------- | --------------------- | ---------------------------------------------------- |
-| [Architecture](./docs/front-end/ARCHITECTURE.md)         | System design         | Component architecture, state management, routing    |
-| [Components](./docs/front-end/COMPONENTS.md)             | UI components         | Reusable components, prop interfaces, usage patterns |
-| [State Management](./docs/front-end/STATE-MANAGEMENT.md) | Data flow             | Custom hooks, localStorage, API state management     |
-| [Styling system](./docs/front-end/STYLING-SYSTEM.md)     | Visual design         | CSS architecture, theming, responsive design         |
-| [API Integration](./docs/front-end/API-INTEGRATION.md)   | Backend communication | API calls, error handling, data fetching             |
-
-### Back-End Documentation ([`docs/back-end/`](./docs/back-end/))
-
-**Node.js/Express RESTful API with security focus**
-
-| Document                                                              | Focus                  | Key Topics                                            |
-| --------------------------------------------------------------------- | ---------------------- | ----------------------------------------------------- |
-| [Architecture](./docs/back-end/ARCHITECTURE.md)                       | System architecture    | Layered design, security patterns, scalability        |
-| [API Reference](./docs/back-end/API-REFERENCE.md)                     | Endpoint documentation | RESTful endpoints, request/response formats, examples |
-| [Controller Architecture](./docs/back-end/CONTROLLER-ARCHITECTURE.md) | Request handling       | Controllers, validation, business logic               |
-| [Repository Pattern](./docs/back-end/REPOSITORY-PATTERN.md)           | Data access            | Repository pattern, query optimization, data mapping  |
-| [Configuration Security](./docs/back-end/CONFIGURATION-SECURITY.md)   | Setup & security       | Environment config, rate limiting, security headers   |
-| [Deployment](./docs/back-end/DEPLOYMENT.md)                           | Production deployment  | Docker, Nginx, SSL, monitoring                        |
-
-### Database Documentation ([`docs/database/`](./docs/database/))
-
-**PostgreSQL database with advanced multilingual architecture**
-
-| Document                                                          | Focus               | Key Topics                                            |
-| ----------------------------------------------------------------- | ------------------- | ----------------------------------------------------- |
-| [Database Architecture](./docs/database/DATABASE-ARCHITECTURE.md) | Database design     | TypeORM entities, relationships, schema design        |
-| [Database Schema](./docs/database/DATABASE-SCHEMA.md)             | Table definitions   | Complete schema, constraints, indexing, relationships |
-
-## Key Features
-
-### Multilingual Portfolio
-
-- **Dual Language Support**: Complete English and Spanish implementations
-- **Persistent Preferences**: Language choice saved across sessions
-- **Consistent Translation**: All content available in both languages
-
-### Advanced Theming System
-
-- **Multiple Themes**: Gruvbox (Light/Dark), Catppuccin (Mocha/Latte)
-- **Dynamic Switching**: Real-time theme changes without page reload
-- **Responsive Adaptation**: Mobile-first design that adapts to all screen sizes
-
-### Technical Blog
-
-- **Tag-Based Organization**: Advanced categorization system
-- **Search Functionality**: Find content by title or tags
-- **Content Management**: Dynamic loading with error handling
-- **Performance Optimized**: Efficient content retrieval and caching
-
-### Professional Portfolio
-
-- **Project Showcase**: Detailed project descriptions with live demos
-- **Source Code Links**: Direct access to GitHub repositories
-- **Skills Display**: Technology stack and skill representation
-- **Contact Integration**: Professional contact information
-
-### Security & Performance
-
-- **Rate Limiting**: Protection against abuse with progressive delays
-- **Input Validation**: Comprehensive parameter validation and sanitization
-- **Security Headers**: OWASP-compliant security implementation
-- **Performance Optimization**: Efficient queries, connection pooling, caching
 
 ## Technology Stack
 
-### Front-End
+| Layer          | Stack                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------- |
+| Front-end      | React 19.3, React Router 7.18, TypeScript 6, Vite 8.3, vanilla CSS custom properties     |
+| Back-end       | Node.js, Express 5.2, TypeScript, TypeORM 1.1, hand-written validators, Multer  |
+| Database       | PostgreSQL (managed on Vercel), TypeORM migrations, multilingual translation tables      |
+| Storage        | Firebase Storage for article and profile images                                          |
+| Security       | Helmet, CORS allow-list, `express-rate-limit` + `express-slow-down`, JWT, bcrypt         |
+| Tooling        | pnpm (back-end), npm (front-end), Biome (back-end), ESLint (front-end), Jest + tsx       |
 
-- **Framework**: React 19.2.0 with modern hooks
-- **Routing**: React Router DOM 7.12.0 for navigation
-- **Build Tool**: Vite 7.2.4 for fast development and building
-- **Styling**: Vanilla CSS with custom properties for theming
-- **Language**: JavaScript ES6+ with modern features
+## Nix Development Environment
 
-### Back-End
+The flake exposes one shell plus a PostgreSQL image; there are no per-project shells.
 
-- **Runtime**: Node.js with TypeScript for type safety
-- **Framework**: Express.js 5.2.1 for RESTful API development
-- **Security**: Helmet.js, CORS, Express Rate Limiter
-- **Database**: PostgreSQL with TypeORM
+| Output              | Purpose                                                                    |
+| ------------------- | -------------------------------------------------------------------------- |
+| `nix develop`       | Node.js, corepack (pnpm), PostgreSQL client, podman + podman-compose       |
+| `nix build .#postgres` | Builds the `postgres-nix:latest` image used by the compose file         |
 
-### Database
+The shell exports `ENV_MODE=development`, `API_PORT=5678` and `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres`, which is the database the local stack uses.
 
-- **Engine**: PostgreSQL for robust relational data storage
-- **Schema**: TypeORM entities, synchronized automatically on startup
-- **Architecture**: Multilingual support with translation tables
+```bash
+# Build and start PostgreSQL in a container
+nix build .#postgres
+cd back-end && pnpm run db:up     # podman compose up -d (back-end/container-compose.yml)
+
+# Or use any local PostgreSQL and point DATABASE_URL at it
+```
+
+Nix with flakes enabled is the only prerequisite ([installation guide](https://nixos.org/download.html)).
 
 ## Quick Start
 
-### 🚀 Recommended: Nix Development Environment (Zero Setup)
-
-**Prerequisites**: Nix with flakes enabled ([installation guide](https://nixos.org/download.html))
-
 ```bash
-# Clone repository
-git clone <repository-url>
+git clone git@github.com:sergioia-dev/Portfolio.git
 cd Portfolio
 
-# Start PostgreSQL database (one-time setup)
-nix run .#db-start
+nix develop                       # Node, pnpm, podman, psql
 
-# Setup backend (TypeORM creates the tables on first start)
-nix develop .#Backend -- pnpm install
+# Database
+nix build .#postgres
+cd back-end
+cp .env.example .env              # fill DATABASE_URL, JWT secrets, Firebase service account
+pnpm install
+pnpm run db:up                    # start PostgreSQL container
+pnpm run migration:run            # create the schema
+pnpm run seeds:run                # roles, functionalities, languages, exceptions, admin
 
-# Start development servers
-# Terminal 1 - Back-end (in Nix environment)
-nix develop .#Backend -- pnpm run dev
+pnpm run dev                      # API on http://localhost:5678
 
-# Terminal 2 - Frontend (in Nix environment)
-nix develop .#Frontend -- npm run dev
+# Second terminal
+cd front-end
+npm install
+cp .env.example .env              # VITE_API_URL, VITE_OWNER_ID
+npm run dev                       # SPA on http://localhost:5173
 ```
 
-### 🔄 Alternative: Traditional Manual Setup
-
-**Prerequisites**: Node.js 18+, PostgreSQL 12+, modern web browser
-
-```bash
-# Clone repository
-cd Portfolio
-
-# Install dependencies (run in both directories)
-cd back-end && pnpm install
-cd ../front-end && npm install
-# Database tables are created automatically by TypeORM on server start
-
-# Start development servers
-pnpm run dev
-
-# Terminal 2 - Front-end
-cd ../front-end
-npm run dev
-```
+Both apps require their environment files: the front-end refuses to boot when `VITE_API_URL` or `VITE_OWNER_ID` is missing.
 
 ### Access Points
 
-- **Front-End**: http://localhost:5173
-- **Back-End API**: http://localhost:3000 || your configuration port
+- **Front-end**: <http://localhost:5173>
+- **Back-end API**: <http://localhost:5678> (`API_PORT` in `.env`)
 
-### Development Environment Commands
+## Scripts
+
+### Back-end (`back-end/`, pnpm)
+
+| Command                   | Description                                             |
+| ------------------------- | ------------------------------------------------------- |
+| `pnpm run dev`            | Nodemon + ts-node against `src/index.ts`                |
+| `pnpm run build`          | Compile TypeScript to `build/`                          |
+| `pnpm run start`          | Run the compiled server                                 |
+| `pnpm test`               | Biome check + Jest with coverage (the pre-commit gate)  |
+| `pnpm run db:up`          | Start the PostgreSQL container                          |
+| `pnpm run migration:run`  | Apply pending migrations                                |
+| `pnpm run migration:show` | List applied and pending migrations                     |
+| `pnpm run seeds:run`      | Seed roles, functionalities, languages, exceptions, admin |
+
+### Front-end (`front-end/`, npm)
+
+| Command           | Description                        |
+| ----------------- | ---------------------------------- |
+| `npm run dev`     | Vite dev server on port 5173       |
+| `npm run build`   | `tsc -b` then Vite production build |
+| `npm run preview` | Serve the production build         |
+| `npm run lint`    | ESLint                             |
+
+### Git Hooks
+
+`npm run hooks` (or `pnpm run hooks`) points `core.hooksPath` at `.githooks/`. The pre-commit hook builds the front-end when it changed and runs the back-end lint + coverage suite when it changed.
+
+## Configuration
+
+### Back-End (`back-end/.env`)
+
+| Variable                                    | Required | Description                                                          |
+| ------------------------------------------- | -------- | -------------------------------------------------------------------- |
+| `ENV_MODE`                                  | yes      | `development` or `production`                                        |
+| `API_PORT`                                  | yes      | Local port (ignored on Vercel)                                       |
+| `DATABASE_URL`                              | yes      | PostgreSQL URL; managed databases need `?sslmode=require`             |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`   | yes      | Token signing secrets                                                |
+| `JWT_ACCESS_EXPIRATION`, `JWT_REFRESH_EXPIRATION` | yes | `15m`, `7d`                                                         |
+| `FIREBASE_SERVICE_ACCOUNT`                  | yes      | Service account JSON, used for Google sign-in and uploads            |
+| `FIREBASE_STORAGE_BUCKET`                   | yes      | Storage bucket name                                                  |
+| `ALLOWED_ORIGINS`                           | yes      | Comma-separated allow-list for CORS and the write-request origin check |
+| `COOKIE_DOMAIN`                             | no       | e.g. `.sergioia.dev` so the readable `permissions`/`username` cookies are shared with the front-end origin; unset means host-only cookies |
+
+### Front-End (`front-end/.env`)
+
+| Variable         | Description                                            |
+| ---------------- | ------------------------------------------------------ |
+| `VITE_API_URL`   | API base URL, e.g. `http://localhost:5678`             |
+| `VITE_OWNER_ID`  | UUID of the owner account whose content the site renders |
+
+## API
+
+The API is stateless and cookie based. All endpoints are served under the API origin (`http://localhost:5678` locally, `https://api.sergioia.dev` in production).
+
+| Group            | Endpoint(s)                                                                            |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| Auth             | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`                   |
+| Current user     | `GET /users/me`, `PATCH /users/me` (multipart), `DELETE /users/me`                        |
+| Public profile   | `GET /users/:id`                                                                        |
+| Portfolio page   | `GET /users/:userId/portfolio?language=` — every section in one payload                  |
+| Sections         | `GET /users/:userId/portfolio/{experiences,projects,contributions,certifications,articles}` |
+| One record       | `GET /users/:userId/portfolio/<section>/:id`                                            |
+| Tags             | `GET /users/:userId/tags` (default page size 30)                                        |
+| Article comments | `GET /users/:userId/portfolio/articles/:articleId/comments`                             |
+| Administration   | `/users/administration/*` — search, roles, functionalities, deletions (admin only)       |
+| Health           | `GET /` returns `{"status":"ok"}`                                                       |
+
+Endpoint-level documentation lives in [`docs/back-end/`](./docs/back-end/), one directory per module.
+
+### Portfolio Cache
+
+`GET /users/:userId/portfolio` stores its response in `portfolio_cache` (`user_id`, `language`, `payload`, `created_at`) and serves it for one hour. Any successful `POST`/`PUT`/`PATCH`/`DELETE` under `/users/` invalidates the entries of the affected user; `/auth` and `/users/administration` are ignored. The window is the `PORTFOLIO_CACHE_TTL_MS` constant in [`back-end/src/shared/cache/portfolio_cache.ts`](./back-end/src/shared/cache/portfolio_cache.ts).
+
+## Database
+
+- **Engine**: PostgreSQL via TypeORM
+- **Schema**: created and evolved by migrations only (`synchronize: false`)
+- **Entities and migrations are imported explicitly** in [`back-end/src/shared/database/data-source.ts`](./back-end/src/shared/database/data-source.ts). Registering a new entity or migration there is mandatory: Vercel packs modules by static analysis, so glob-based discovery works locally but breaks the deployed function.
 
 ```bash
-# Enter backend development shell
-nix develop .#Backend
-
-# Enter frontend development shell
-nix develop .#Frontend
-
-# Database management
-nix run .#db-start    # Start PostgreSQL
-nix run .#db-stop     # Stop PostgreSQL
-nix run .#db-reset    # Reset database
-
-# Build backend as Nix package
-nix build .#Backend
-
-# Run backend (after build)
-nix run .#Backend
+pnpm run migration:generate -- src/shared/database/migrations/<name>   # after an entity change
+pnpm run migration:run
+pnpm run migration:revert
 ```
 
-## 📋 Development Workflow
+Local development never runs migrations automatically: the CLI and `database/seeder/run.ts` do. The serverless entry runs `initialize()`, `runMigrations()` and the seeders once per cold start.
 
-### For Front-End Development
+## Deployment
 
-1. Study [Front-End Architecture](./docs/front-end/ARCHITECTURE.md)
-2. Review [Component Catalog](./docs/front-end/COMPONENTS.md)
-3. Understand [State Management](./docs/front-end/STATE-MANAGEMENT.md)
-4. Follow [Styling Guidelines](./docs/front-end/STYLING-SYSTEM.md)
+Both apps are deployed on Vercel:
 
-### For Back-End Development
+- **API**: `back-end/` as project root, served by the single function in [`back-end/api/index.ts`](./back-end/api/index.ts) (rewritten by `back-end/vercel.json`), at `https://api.sergioia.dev`
+- **Front-end**: `front-end/` as project root, static Vite build, at `https://www.sergioia.dev`
 
-1. Understand [Back-End Architecture](./docs/back-end/ARCHITECTURE.md)
-2. Review [API Reference](./docs/back-end/API-REFERENCE.md)
-3. Study [Controller Patterns](./docs/back-end/CONTROLLER-ARCHITECTURE.md)
-4. Learn [Repository Implementation](./docs/back-end/REPOSITORY-PATTERN.md)
+Full instructions, environment variables and cold-start behaviour: [`docs/back-end/DEPLOYMENT.md`](./docs/back-end/DEPLOYMENT.md).
 
-### For Database Management
+> A crashed function answers before the CORS middleware runs, so a "missing `Access-Control-Allow-Origin`" error in the browser usually means the function itself failed. Check `GET /` for `{"status":"ok"}` before debugging CORS.
 
-1. Review [Database Architecture](./docs/database/DATABASE-ARCHITECTURE.md)
-2. Study [Schema Details](./docs/database/DATABASE-SCHEMA.md)
+## Documentation
 
-## 🔧 Configuration
+| Area           | Documents                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Front-end      | [Architecture](./docs/front-end/ARCHITECTURE.md), [Components](./docs/front-end/COMPONENTS.md), [State management](./docs/front-end/STATE-MANAGEMENT.md), [Styling](./docs/front-end/STYLING-SYSTEM.md), [API integration](./docs/front-end/API-INTEGRATION.md) |
+| Back-end       | [Features](./docs/back-end/FEATURES.md), [Deployment](./docs/back-end/DEPLOYMENT.md)                               |
+| Auth           | [Endpoints](./docs/back-end/auth/AUTH-ENDPOINTS.md), [Technical specification](./docs/back-end/auth/TECHNICAL-SPECIFICATION.md) |
+| Users          | [Endpoints](./docs/back-end/users/USER_ENDPOINTS.md), [Tables](./docs/back-end/users/USER_TABLES.md)               |
+| Articles       | [Endpoints](./docs/back-end/articles/ARTICLES_ENDPOINTS.md), [Tables](./docs/back-end/articles/ARTICLES_TABLES.md) |
+| Portfolio      | [Overview](./docs/back-end/portfolio/PORTFOLIO.md), [Summary endpoint](./docs/back-end/portfolio/SUMMARY/SUMMARY_ENDPOINTS.md) |
+| Portfolio data | [Tags](./docs/back-end/portfolio/TAGS/), [Experiences](./docs/back-end/portfolio/EXPERIENCES/), [Projects](./docs/back-end/portfolio/PROJECTS/), [Contributions](./docs/back-end/portfolio/CONTRIBUTIONS/), [Certifications](./docs/back-end/portfolio/CERTIFICATIONS/) |
+| Administration | [Administration endpoints](./docs/back-end/administration/ADMINISTRATION_ENDPOINTS.md)                             |
+| Exceptions     | [Exception model](./docs/back-end/exceptions/Exceptions.md)                                                       |
 
-### Environment Variables
+## Security & Performance
 
-Expose the Enviroment Variables in your Path in respective directories:
+- **Rate limiting**: 100 requests per 15 minutes per IP, with a progressive delay that starts after 50 requests
+- **Origin check**: state-changing requests carrying a foreign `Origin` are rejected with `403 FORBIDDEN`
+- **Input validation**: per-module validators for query parameters, bodies, and multipart uploads (256 KB image cap)
+- **Security headers**: Helmet defaults plus HSTS on Vercel
+- **Caching**: one-hour JSON snapshot cache for the portfolio page, plus `Cache-Control: public, max-age=60` on that response
+- **Uploads**: images go to Firebase Storage; Vercel caps request bodies at 4.5 MB
 
-**Back-End**
+## Current Tasks
 
-```bash
-ENV_MODE=development
-API_PORT=3000
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=portfolio_db
-DB_USER=your_username
-DB_PASS=your_password
-```
-
-**Front-End Configuration**
-
-- API endpoints: `src/App.jsx`
-- Color schemes: `src/style/colorschemes.css`
-- Language texts: Component-level text objects
-
-## 🚀 Deployment
-
-### Production Deployment
-
-1. **Database Setup**: Configure PostgreSQL database
-2. **Back-End**: Follow [Deployment Guide](./docs/back-end/DEPLOYMENT.md)
-3. **Front-End**: Build and serve static files
-4. **Reverse Proxy**: Configure Nginx with SSL
-
-## 📈 Performance
-
-### Optimization Features
-
-- **Code Splitting**: Lazy loading for better initial load times
-- **Image Optimization**: Compressed images in public folder
-- **Database Indexing**: Optimized queries for fast content retrieval
-- **Connection Pooling**: Efficient database connection management
-- **Caching**: Strategic caching for frequently accessed data
-
-## 🔒 Security
-
-### Implemented Security Measures
-
-- **Rate Limiting**: 100 requests per 15 minutes per IP
-- **Input Validation**: Comprehensive parameter validation
-- **SQL Injection Prevention**: Parameterized queries
-- **XSS Protection**: Input sanitization and output encoding
-- **Security Headers**: OWASP-compliant headers
-- **HTTPS Enforcement**: Secure communication protocols
-
-## 📞 Support
-
-### Documentation Resources
-
-- **Architecture Questions**: Check respective architecture documents
-- **API Reference**: [Back-End API Docs](./docs/back-end/API-REFERENCE.md)
-- **Database Schema**: [Database Documentation](./docs/database/DATABASE-SCHEMA.md)
-- **Front-End Components**: [Component Catalog](./docs/front-end/COMPONENTS.md)
-
-### Getting Help
-
-- **Issues**: Report bugs and feature requests in repository issues
-- **Questions**: Use repository discussions for general questions
-- **Documentation**: Report documentation issues for improvements
-
----
-
-## 📋 Current Tasks
-
-- [ ] Make schemes for articles.
-- [ ] Make about this site page.
-- [ ] Add a was useful button to the Blogs
-- [ ] Implement full-text search functionality for blogs
-- [ ] Implement automated testing pipeline
-
----
+- [ ] Make schemes (themes) for articles
+- [ ] Add an "about this site" page
+- [ ] Add a "was this useful" button to articles
+- [ ] Implement full-text search for articles
+- [ ] Persist tag reordering so the new order survives a reload
