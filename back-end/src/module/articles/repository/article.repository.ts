@@ -16,10 +16,17 @@ export interface TranslationFields {
   updatedAt: Date;
 }
 
+export interface ArticleLink {
+  id: string;
+  title: string;
+  imageUrl: string;
+  createdAt: Date;
+}
 export interface NewArticle {
   id: string;
   userId: string;
   imageUrl: string;
+  parentId: string | null;
   tagIds: string[];
   translations: TranslationFields[];
 }
@@ -31,6 +38,7 @@ export interface PageRequest {
   limit: number;
   page: number;
   sort: SortOption;
+  includeChildren: boolean;
 }
 
 const ORDER_BY_QUERY: Record<SortOption, { column: string; direction: "ASC" | "DESC" }> = {
@@ -76,7 +84,12 @@ export default class ArticleRepository {
     await this.dataSource.transaction(async (manager) => {
       const articles = manager.getRepository(Article);
       await articles.save(
-        articles.create({ id: input.id, userId: input.userId, imageUrl: input.imageUrl }),
+        articles.create({
+          id: input.id,
+          userId: input.userId,
+          imageUrl: input.imageUrl,
+          parentId: input.parentId,
+        }),
       );
       await this.saveTranslations(manager, input.id, input.translations);
       if (input.tagIds.length > 0) {
@@ -93,13 +106,14 @@ export default class ArticleRepository {
     id: string,
     translations: TranslationFields[],
     tagIds: string[],
+    parentId: string | null,
     imageUrl: string,
   ): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       await this.saveTranslations(manager, id, translations);
 
       const articles = manager.getRepository(Article);
-      await articles.update({ id }, { imageUrl });
+      await articles.update({ id }, { imageUrl, parentId });
       const article = await articles.findOne({ where: { id }, relations: { tags: true } });
       const existingIds = (article?.tags ?? []).map((tag) => tag.id);
       const addIds = tagIds.filter((tagId) => !existingIds.includes(tagId));
@@ -117,6 +131,79 @@ export default class ArticleRepository {
     await this.dataSource
       .getRepository(Article)
       .update({ id }, { isDeleted: true, deletedAt: new Date() });
+  }
+
+  findActive(id: string, userId: string): Promise<Article | null> {
+    return this.dataSource.getRepository(Article).findOne({
+      where: { id, userId, isDeleted: false },
+    });
+  }
+
+  async findAncestors(id: string, languageId: string | null): Promise<ArticleLink[]> {
+    const rows: Array<{
+      id: string;
+      imageUrl: string;
+      createdAt: Date;
+      title: string | null;
+    }> = await this.dataSource.query(
+      `WITH RECURSIVE chain AS (
+         SELECT node.id, node.parent_id, 0 AS depth
+           FROM "articles_id" node
+          WHERE node.id = $1 AND node.is_deleted = false
+         UNION ALL
+         SELECT parent.id, parent.parent_id, chain.depth + 1
+           FROM "articles_id" parent
+           JOIN chain ON parent.id = chain.parent_id
+          WHERE parent.is_deleted = false AND chain.depth < 32
+       )
+       SELECT chain.id, link.image_url AS "imageUrl", link.created_at AS "createdAt",
+              translation.title
+         FROM chain
+         JOIN "articles_id" link ON link.id = chain.id
+         LEFT JOIN "articles" translation
+           ON translation.id = chain.id AND translation.language_id = $2
+        WHERE chain.depth > 0
+        ORDER BY chain.depth DESC`,
+      [id, languageId],
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title ?? "",
+      imageUrl: row.imageUrl,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async findChildren(parentId: string, languageId: string): Promise<ArticleLink[]> {
+    const articles = await this.dataSource.getRepository(Article).find({
+      where: { parentId, isDeleted: false },
+      relations: { translations: true },
+      order: { createdAt: "ASC", id: "ASC" },
+    });
+
+    return articles.map((article) => ({
+      id: article.id,
+      title: article.translations.find(({ languageId: id }) => id === languageId)?.title ?? "",
+      imageUrl: article.imageUrl,
+      createdAt: article.createdAt,
+    }));
+  }
+
+  async softDeleteTree(id: string): Promise<void> {
+    await this.dataSource.query(
+      `WITH RECURSIVE subtree AS (
+         SELECT node.id, 0 AS depth FROM "articles_id" node WHERE node.id = $1
+         UNION ALL
+         SELECT child.id, subtree.depth + 1
+           FROM "articles_id" child
+           JOIN subtree ON child.parent_id = subtree.id
+          WHERE subtree.depth < 32
+       )
+       UPDATE "articles_id" SET "is_deleted" = true, "deleted_at" = now()
+       WHERE id IN (SELECT id FROM subtree) AND "is_deleted" = false`,
+      [id],
+    );
   }
 
   findReadOne(userId: string, id: string, languageId: string): Promise<Article | null> {
@@ -142,6 +229,10 @@ export default class ArticleRepository {
       .leftJoinAndSelect("article.tags", "tag")
       .where("article.isDeleted = false")
       .andWhere("article.userId = :userId", { userId });
+
+    if (!request.includeChildren) {
+      builder.andWhere("article.parentId IS NULL");
+    }
 
     if (request.match !== null) {
       builder.andWhere("translation.title ILIKE :match", {

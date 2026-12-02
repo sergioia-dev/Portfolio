@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS "article_tags" (
 CREATE TABLE IF NOT EXISTS "articles_id" (
 	"id" UUID NOT NULL,
 	"user_id" UUID NOT NULL,
+	"parent_id" UUID,
+	"created_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
 	"image_url" VARCHAR(2048) NOT NULL,
     "deleted" BOOLEAN NOT NULL DEFAULT FALSE 
     deleted_at TIMESTAMP

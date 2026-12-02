@@ -315,6 +315,7 @@ export function Profile({
   const [articleFileUrl, setArticleFileUrl] = useState<string | null>(null);
   const [articleImage, setArticleImage] = useState<string | null>(null);
   const [articleTagIds, setArticleTagIds] = useState<string[]>([]);
+  const [articleParentId, setArticleParentId] = useState<string | null>(null);
   const [savingArticle, setSavingArticle] = useState(false);
   const [articleError, setArticleError] = useState<string | null>(null);
 
@@ -647,6 +648,7 @@ export function Profile({
     setArticleFileUrl(null);
     setArticleImage(article?.image_url ?? null);
     setArticleTagIds(article?.tags.map((tag) => tag.id) ?? []);
+    setArticleParentId(article?.parent_id ?? null);
     if (!article) {
       setArticleEditor({ id: null, values: emptyArticleValues() });
       return;
@@ -745,6 +747,7 @@ export function Profile({
     const payload = {
       image: articleFile,
       tag_ids: articleTagIds,
+      parent_id: articleParentId,
       translations,
     };
     const result = articleEditor.id
@@ -2635,6 +2638,25 @@ export function Profile({
                     alt={text.articleImage}
                   />
                 ) : null}
+
+                <label className={styles.field}>
+                  <span>{text.articleParent}</span>
+                  <select
+                    value={articleParentId ?? ""}
+                    onChange={(event) =>
+                      setArticleParentId(event.target.value || null)
+                    }
+                  >
+                    <option value="">{text.articleParentNone}</option>
+                    {articles
+                      .filter((candidate) => candidate.id !== articleEditor.id)
+                      .map((candidate) => (
+                        <option key={candidate.id} value={candidate.id}>
+                          {candidate.translation.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
 
                 {tags.length > 0 ? (
                   <fieldset className={`${styles.field} ${styles.tagField}`}>

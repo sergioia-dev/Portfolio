@@ -136,6 +136,7 @@ test("create saves the article, its translations and its tags", async () => {
     id: ARTICLE_ID,
     userId: USER_ID,
     imageUrl: IMAGE_URL,
+    parentId: null,
     tagIds: [TAG_ID],
     translations: [translation()],
   });
@@ -145,6 +146,7 @@ test("create saves the article, its translations and its tags", async () => {
     id: ARTICLE_ID,
     userId: USER_ID,
     imageUrl: IMAGE_URL,
+    parentId: null,
   });
   expect(articleRepository.save).toHaveBeenCalledTimes(1);
   expect(repositories[ArticleTranslation.name].save).toHaveBeenCalledWith([
@@ -164,6 +166,7 @@ test("create stores no tags when the list is empty", async () => {
     id: ARTICLE_ID,
     userId: USER_ID,
     imageUrl: IMAGE_URL,
+    parentId: null,
     tagIds: [],
     translations: [translation()],
   });
@@ -179,14 +182,14 @@ test("update replaces the translations and diffs the tags", async () => {
     tags: [{ id: OTHER_TAG_ID }],
   });
 
-  await repository.update(ARTICLE_ID, [translation()], [TAG_ID], IMAGE_URL);
+  await repository.update(ARTICLE_ID, [translation()], [TAG_ID], null, IMAGE_URL);
 
   expect(repositories[ArticleTranslation.name].save).toHaveBeenCalledWith([
     { id: ARTICLE_ID, ...translation() },
   ]);
   expect(repositories[Article.name].update).toHaveBeenCalledWith(
     { id: ARTICLE_ID },
-    { imageUrl: IMAGE_URL },
+    { imageUrl: IMAGE_URL, parentId: null },
   );
   expect(queryBuilder.relation).toHaveBeenCalledWith(Article, "tags");
   expect(addAndRemove).toHaveBeenCalledWith([TAG_ID], [OTHER_TAG_ID]);
@@ -199,13 +202,13 @@ test("update skips the tag relation when nothing changed", async () => {
     tags: [{ id: TAG_ID }],
   });
 
-  await repository.update(ARTICLE_ID, [translation()], [TAG_ID], IMAGE_URL);
+  await repository.update(ARTICLE_ID, [translation()], [TAG_ID], null, IMAGE_URL);
 
   expect(queryBuilder.relation).not.toHaveBeenCalled();
   expect(addAndRemove).not.toHaveBeenCalled();
   expect(repositories[Article.name].update).toHaveBeenCalledWith(
     { id: ARTICLE_ID },
-    { imageUrl: IMAGE_URL },
+    { imageUrl: IMAGE_URL, parentId: null },
   );
 });
 
@@ -244,6 +247,7 @@ test("findReadPage pages the active articles of a user in one language", async (
       languageId: LANGUAGE_ID,
       tagIds: [],
       match: null,
+      includeChildren: false,
       limit: 20,
       page: 3,
       sort: "title_asc",
@@ -270,6 +274,7 @@ test("findReadPage requires every selected tag", async () => {
     languageId: LANGUAGE_ID,
     tagIds: [TAG_ID, OTHER_TAG_ID],
     match: null,
+    includeChildren: false,
     limit: 10,
     page: 1,
     sort: "updated_at_desc",
@@ -291,6 +296,7 @@ test("findReadPage matches the translated title", async () => {
     languageId: LANGUAGE_ID,
     tagIds: [],
     match: "100%_off",
+    includeChildren: false,
     limit: 10,
     page: 1,
     sort: "updated_at_desc",
@@ -308,6 +314,7 @@ test("findReadPage supports ascending update order", async () => {
     languageId: LANGUAGE_ID,
     tagIds: [],
     match: null,
+    includeChildren: false,
     limit: 20,
     page: 1,
     sort: "updated_at_asc",

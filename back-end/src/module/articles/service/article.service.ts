@@ -11,6 +11,7 @@ import {
 } from "../../../shared/object-storage/object_storage";
 import {
   articleNotFound,
+  invalidField,
   invalidImage,
   languageNotFound,
   missingField,
@@ -19,7 +20,7 @@ import {
   userNotFound,
 } from "../errors/article.errors";
 import type ArticleRepository from "../repository/article.repository";
-import type { TranslationFields } from "../repository/article.repository";
+import type { ArticleLink, TranslationFields } from "../repository/article.repository";
 import type { ArticleInput, ListPaging, TranslationInput } from "../validators/article.validators";
 import {
   detectImageFormat,
@@ -59,6 +60,7 @@ export interface ArticleTranslationSummary {
 export interface ArticleDetailResponse {
   id: string;
   imageUrl: string;
+  parentId: string | null;
   tags: ArticleTagResponse[];
   translations: ArticleTranslationResponse[];
 }
@@ -66,6 +68,7 @@ export interface ArticleDetailResponse {
 export interface ArticleSummaryResponse {
   id: string;
   imageUrl: string;
+  parentId: string | null;
   tags: ArticleTagResponse[];
   translation: ArticleTranslationSummary;
 }
@@ -73,6 +76,10 @@ export interface ArticleSummaryResponse {
 export interface ArticleGetResponse {
   id: string;
   imageUrl: string;
+  parentId: string | null;
+  createdAt: Date;
+  ancestors: ArticleLink[];
+  children: ArticleLink[];
   tags: ArticleTagResponse[];
   translation: ArticleTranslationResponse | Omit<ArticleTranslationResponse, "rawMarkdown">;
 }
@@ -191,6 +198,7 @@ const toDetail = (article: Article, languages: Language[]): ArticleDetailRespons
   return {
     id: article.id,
     imageUrl: article.imageUrl,
+    parentId: article.parentId,
     tags: toTags(article.tags),
     translations: article.translations.map((translation) => toTranslation(translation, names)),
   };
@@ -213,6 +221,7 @@ export default class ArticleService {
     const languages = await this.repository.findLanguages();
     const input = this.parseBody(body, languages);
     const tags = await this.findOwnedTags(userId, input.tagIds);
+    const parentId = await this.resolveParent(userId, input.parentId);
     validateArticleContent(input);
 
     const id = randomUUID();
@@ -222,6 +231,7 @@ export default class ArticleService {
         id,
         userId,
         imageUrl,
+        parentId,
         tagIds: tags.map((tag) => tag.id),
         translations: toTranslations(input.translations, languages, []),
       });
@@ -251,6 +261,11 @@ export default class ArticleService {
     const languages = await this.repository.findLanguages();
     const input = this.parseBody(body, languages);
     const tags = await this.findOwnedTags(userId, input.tagIds);
+    const parentId = await this.resolveParent(
+      userId,
+      input.parentId === undefined ? existing.parentId : input.parentId,
+      id,
+    );
     validateArticleContent(input);
     const image = this.readImage(file);
 
@@ -261,6 +276,7 @@ export default class ArticleService {
         id,
         toTranslations(input.translations, languages, existing.translations),
         tags.map((tag) => tag.id),
+        parentId,
         imageUrl,
       );
     } catch (error) {
@@ -282,7 +298,7 @@ export default class ArticleService {
       throw preconditionFailed();
     }
     if (existing.isDeleted) return;
-    await this.repository.softDelete(id);
+    await this.repository.softDeleteTree(id);
   }
 
   async list(userId: string, query: unknown): Promise<ArticlePage> {
@@ -305,6 +321,7 @@ export default class ArticleService {
       languageId: language.id,
       tagIds: filter.tagIds,
       match: filter.match,
+      includeChildren: filter.includeChildren,
       ...paging,
     });
     const names = languageNames(languages);
@@ -344,11 +361,19 @@ export default class ArticleService {
 
     const response = toTranslation(translation, languageNames(languages));
     const { rawMarkdown, ...withoutMarkdown } = response;
+    const [ancestors, children] = await Promise.all([
+      this.repository.findAncestors(id, language.id),
+      this.repository.findChildren(id, language.id),
+    ]);
     return {
       id: article.id,
       imageUrl: article.imageUrl,
+      parentId: article.parentId,
+      createdAt: article.createdAt,
       tags: toTags(article.tags),
       translation: onlyHtml ? withoutMarkdown : response,
+      ancestors,
+      children,
     };
   }
 
@@ -404,12 +429,31 @@ export default class ArticleService {
     );
   }
 
+  private async resolveParent(
+    userId: string,
+    parentId: string | null | undefined,
+    selfId: string | null = null,
+  ): Promise<string | null> {
+    if (parentId === undefined || parentId === null) return null;
+    if (parentId === selfId) throw invalidField("parent_id");
+
+    const ancestors = await this.repository.findAncestors(parentId, null);
+    if (selfId !== null && ancestors.some(({ id }) => id === selfId)) {
+      throw invalidField("parent_id");
+    }
+
+    const parent = await this.repository.findActive(parentId, userId);
+    if (parent === null) throw articleNotFound();
+    return parent.id;
+  }
+
   private toSummary(article: Article, names: Map<string, string>): ArticleSummaryResponse {
     const [translation] = article.translations;
     if (translation === undefined) throw articleNotFound();
     return {
       id: article.id,
       imageUrl: article.imageUrl,
+      parentId: article.parentId,
       tags: toTags(article.tags),
       translation: {
         language: names.get(translation.languageId) ?? "",

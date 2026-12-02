@@ -219,3 +219,40 @@
   color: var(--border-secondary-clr);
   text-decoration: underline;
 }
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary-clr);
+}
+
+.breadcrumbLink {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.children {
+  margin-top: 2rem;
+}
+
+.childrenTitle {
+  font-size: 1.1rem;
+  margin: 0 0 0.75rem;
+}
+
+.childList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.childLink {
+  color: var(--border-secondary-clr);
+  text-decoration: underline;
+}

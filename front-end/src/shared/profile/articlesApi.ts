@@ -16,11 +16,25 @@ export interface ArticleTranslation {
   updated_at: string;
 }
 
+export interface ArticleLink {
+  id: string;
+  title: string;
+  image_url: string;
+  created_at: string;
+}
+
 export interface Article {
   id: string;
   image_url: string;
+  parent_id?: string | null;
   tags: ArticleTag[];
   translation: ArticleTranslation;
+}
+
+export interface ArticleDetail extends Article {
+  created_at: string;
+  ancestors: ArticleLink[];
+  children: ArticleLink[];
 }
 
 export interface ArticleTranslationInput {
@@ -33,6 +47,7 @@ export interface ArticleTranslationInput {
 export interface ArticlePayload {
   image: File | null;
   tag_ids: string[];
+  parent_id?: string | null;
   translations: ArticleTranslationInput[];
 }
 
@@ -45,7 +60,7 @@ export type ArticleWriteResult =
   | { ok: false; code: string; message: string };
 
 export type ArticleDetailResult =
-  | { ok: true; article: Article | null }
+  | { ok: true; article: ArticleDetail | null }
   | { ok: false; code: string; message: string };
 
 export type ArticleDeleteResult =
@@ -54,6 +69,15 @@ export type ArticleDeleteResult =
 
 const endpoint = (path: string, language: Language) =>
   `${API_URL}/portfolio/articles${path}?language=${language.toLowerCase()}`;
+
+const isLink = (value: unknown): value is ArticleLink => {
+  if (typeof value !== "object" || value === null) return false;
+  const item = value as Partial<ArticleLink>;
+  return typeof item.id === "string" && typeof item.title === "string";
+};
+
+const links = (value: unknown): ArticleLink[] =>
+  Array.isArray(value) ? value.filter(isLink) : [];
 
 const isArticle = (value: unknown): value is Article => {
   if (typeof value !== "object" || value === null) return false;
@@ -125,7 +149,15 @@ export const fetchArticle = async (
     if (!isArticle(item)) {
       return { ok: false, code: "UNKNOWN", message: NETWORK_MESSAGE[language] };
     }
-    return { ok: true, article: item };
+    const detail = item as ArticleDetail;
+    return {
+      ok: true,
+      article: {
+        ...detail,
+        ancestors: links(detail.ancestors),
+        children: links(detail.children),
+      },
+    };
   } catch (error) {
     console.error("!!! Error fetching article :\n", error);
     return { ok: false, code: "NETWORK", message: NETWORK_MESSAGE[language] };
@@ -135,6 +167,7 @@ export const fetchArticle = async (
 const toFormData = (payload: ArticlePayload): FormData => {
   const form = new FormData();
   if (payload.image) form.append("image", payload.image);
+  if (payload.parent_id !== undefined) form.append("parent_id", payload.parent_id ?? "");
   form.append("translations", JSON.stringify(payload.translations));
   form.append("tag_ids", JSON.stringify(payload.tag_ids));
   return form;

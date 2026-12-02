@@ -9,6 +9,7 @@ import {
   unauthorized,
   unsupportedMediaType,
 } from "../errors/article.errors";
+import type { ArticleLink } from "../repository/article.repository";
 import type ArticleService from "../service/article.service";
 import type {
   ArticleDetailResponse,
@@ -111,6 +112,7 @@ const serializeTranslationSummary = (
 export const serializeArticle = (article: ArticleDetailResponse): Record<string, unknown> => ({
   id: article.id,
   image_url: article.imageUrl,
+  parent_id: article.parentId,
   tags: serializeTags(article.tags),
   translations: article.translations.map(serializeTranslation),
 });
@@ -118,15 +120,27 @@ export const serializeArticle = (article: ArticleDetailResponse): Record<string,
 export const serializeSummary = (article: ArticleSummaryResponse): Record<string, unknown> => ({
   id: article.id,
   image_url: article.imageUrl,
+  parent_id: article.parentId,
   tags: serializeTags(article.tags),
   translation: serializeTranslationSummary(article.translation),
+});
+
+const serializeLink = (link: ArticleLink): Record<string, unknown> => ({
+  id: link.id,
+  title: link.title,
+  image_url: link.imageUrl,
+  created_at: link.createdAt,
 });
 
 const serializeGet = (article: ArticleGetResponse): Record<string, unknown> => ({
   id: article.id,
   image_url: article.imageUrl,
+  parent_id: article.parentId,
+  created_at: article.createdAt,
   tags: serializeTags(article.tags),
   translation: serializeTranslation(article.translation),
+  ancestors: article.ancestors.map(serializeLink),
+  children: article.children.map(serializeLink),
 });
 
 export default class ArticleController {

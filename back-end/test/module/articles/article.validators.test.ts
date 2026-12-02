@@ -136,6 +136,7 @@ test("validateArticleBody rejects malformed tag ids", () => {
 test("validateArticleContent enforces title and description limits", () => {
   const input = {
     tagIds: [],
+    parentId: undefined,
     translations: [{ language: "EN", title: "T", description: "D", rawMarkdown: "#" }],
   };
   expect(() => validateArticleContent(input)).not.toThrow();
@@ -167,24 +168,29 @@ test("validateArticleContent enforces title and description limits", () => {
 
 test("validateListFilter resolves the language and tag", () => {
   expect(validateListFilter({ language: "es" }, LANGUAGES)).toEqual({
-    value: { language: "ES", tagIds: [], match: null },
+    value: { language: "ES", tagIds: [], match: null, includeChildren: false },
   });
   expect(validateListFilter({ language: "ES", tag_id: TAG_ID }, LANGUAGES)).toEqual({
-    value: { language: "ES", tagIds: [TAG_ID], match: null },
+    value: { language: "ES", tagIds: [TAG_ID], match: null, includeChildren: false },
   });
   expect(validateListFilter({ language: "ES", tag_id: [TAG_ID, OTHER_TAG_ID] }, LANGUAGES)).toEqual(
     {
-      value: { language: "ES", tagIds: [TAG_ID, OTHER_TAG_ID], match: null },
+      value: {
+        language: "ES",
+        tagIds: [TAG_ID, OTHER_TAG_ID],
+        match: null,
+        includeChildren: false,
+      },
     },
   );
   expect(validateListFilter({ language: "ES", tag_id: [TAG_ID, TAG_ID] }, LANGUAGES)).toEqual({
-    value: { language: "ES", tagIds: [TAG_ID], match: null },
+    value: { language: "ES", tagIds: [TAG_ID], match: null, includeChildren: false },
   });
   expect(validateListFilter({ language: "ES", match: "  typed  " }, LANGUAGES)).toEqual({
-    value: { language: "ES", tagIds: [], match: "typed" },
+    value: { language: "ES", tagIds: [], match: "typed", includeChildren: false },
   });
   expect(validateListFilter({ language: "ES", match: "   " }, LANGUAGES)).toEqual({
-    value: { language: "ES", tagIds: [], match: null },
+    value: { language: "ES", tagIds: [], match: null, includeChildren: false },
   });
 });
 

@@ -23,6 +23,7 @@ export interface TranslationInput {
 export interface ArticleInput {
   tagIds: string[];
   translations: TranslationInput[];
+  parentId: string | null | undefined;
 }
 
 export type SortOption = "updated_at_desc" | "updated_at_asc" | "title_asc";
@@ -31,6 +32,7 @@ export interface ListFilter {
   language: string;
   tagIds: string[];
   match: string | null;
+  includeChildren: boolean;
 }
 
 export interface ListPaging {
@@ -126,6 +128,9 @@ export const parseMultipartFields = (body: unknown): Validation<Record<string, u
       return { error: invalidField(field) };
     }
   }
+
+  const parentId = record.parent_id;
+  if (parentId !== undefined) parsed.parent_id = parentId;
   return { value: parsed };
 };
 
@@ -193,9 +198,21 @@ export const validateArticleBody = (
   const uniqueTagIds = [...new Set((tagIds ?? []) as string[])];
   if (uniqueTagIds.some((tagId) => !UUID_PATTERN.test(tagId))) return { error: invalidId() };
 
+  const rawParentId = record?.parent_id;
+  if (rawParentId !== undefined && typeof rawParentId !== "string") {
+    return { error: invalidField("parent_id") };
+  }
+  const trimmedParentId = rawParentId?.trim() ?? "";
+  if (trimmedParentId !== "" && !UUID_PATTERN.test(trimmedParentId)) {
+    return { error: invalidField("parent_id") };
+  }
+  const parentId =
+    rawParentId === undefined ? undefined : trimmedParentId === "" ? null : trimmedParentId;
+
   return {
     value: {
       tagIds: uniqueTagIds,
+      parentId,
       translations: fields.map((entry) => ({
         language: normalizeLanguage(entry.language as string),
         title: entry.title as string,
@@ -245,6 +262,8 @@ export const validateListFilter = (
   }
   const tagIds = [...new Set(tagIdList as string[])];
 
+  const includeChildren = record?.include_children === "true";
+
   const rawMatch = record?.match;
   if (rawMatch !== undefined && typeof rawMatch !== "string") {
     return { error: invalidQueryParam() };
@@ -252,7 +271,9 @@ export const validateListFilter = (
   const match = rawMatch?.trim() ?? "";
   if (match.length > MATCH_MAX_LENGTH) return { error: invalidQueryParam() };
 
-  return { value: { language: matched, tagIds, match: match === "" ? null : match } };
+  return {
+    value: { language: matched, tagIds, match: match === "" ? null : match, includeChildren },
+  };
 };
 
 export const validateListPaging = (query: unknown): Validation<ListPaging> => {
