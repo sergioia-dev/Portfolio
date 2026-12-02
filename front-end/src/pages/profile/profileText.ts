@@ -132,6 +132,8 @@ export interface ProfileText {
   articleCreate: string;
   articleSave: string;
   articleCancel: string;
+  articleParent: string;
+  articleParentNone: string;
   articleImage: string;
   articleImageHint: string;
   articleReplaceImage: string;
@@ -294,6 +296,8 @@ export const profileText: Record<Language, ProfileText> = {
     articleCreate: "Crear artículo",
     articleSave: "Guardar cambios",
     articleCancel: "Cancelar",
+    articleParent: "Artículo padre",
+    articleParentNone: "Sin artículo padre",
     articleImage: "Imagen de portada",
     articleImageHint: "JPEG, PNG o WebP, máximo 5 MB.",
     articleReplaceImage: "Reemplazar imagen",
@@ -465,6 +469,8 @@ export const profileText: Record<Language, ProfileText> = {
     articleCreate: "Create article",
     articleSave: "Save changes",
     articleCancel: "Cancel",
+    articleParent: "Parent article",
+    articleParentNone: "No parent article",
     articleImage: "Cover image",
     articleImageHint: "JPEG, PNG or WebP, max 5 MB.",
     articleReplaceImage: "Replace image",

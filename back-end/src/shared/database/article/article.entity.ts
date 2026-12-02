@@ -1,5 +1,6 @@
 import {
   Column,
+  CreateDateColumn,
   Entity,
   JoinColumn,
   JoinTable,
@@ -26,6 +27,16 @@ export default class Article {
   @ManyToOne(() => User, { nullable: false, onDelete: "CASCADE" })
   @JoinColumn({ name: "user_id" })
   user!: User;
+
+  @CreateDateColumn({ name: "created_at", type: "timestamptz" })
+  createdAt!: Date;
+
+  @Column({ name: "parent_id", type: "uuid", nullable: true })
+  parentId!: string | null;
+
+  @ManyToOne(() => Article, { nullable: true, onDelete: "CASCADE" })
+  @JoinColumn({ name: "parent_id" })
+  parent!: Article | null;
 
   @Column({ name: "is_deleted", type: "boolean", default: false })
   isDeleted!: boolean;

@@ -11,6 +11,7 @@ import type Tag from "../../../src/shared/database/tag/tag.entity";
 const USER_ID = "2f1c9f2e-0c3b-4a1e-9a1e-3b1e3a1e3a1e";
 const OTHER_USER_ID = "3b1e3a1e-0c3b-4a1e-9a1e-2f1c9f2e0c3b";
 const ARTICLE_ID = "9b1e3a1e-3b1e-4a1e-9a1e-2f1c9f2e0c3b";
+const PARENT_ID = "4a1e9a1e-2f1c-4f1e-8a1a-3b1e3a1e3a1e";
 const TAG_ID = "1e3a1e3b-1e3a-4a1e-9a1e-2f1c9f2e0c3b";
 const LANGUAGE_EN_ID = "language-en";
 const LANGUAGE_ES_ID = "language-es";
@@ -38,17 +39,21 @@ const translation = (overrides: Partial<TranslationFields> = {}): TranslationFie
 });
 const article = (
   overrides: {
+    id?: string;
     translations?: TranslationFields[];
     tags?: Tag[];
     isDeleted?: boolean;
     userId?: string;
     imageUrl?: string;
+    parentId?: string | null;
   } = {},
 ): Article =>
   ({
     id: ARTICLE_ID,
     userId: USER_ID,
     imageUrl: IMAGE_URL,
+    parentId: null,
+    createdAt: UPDATED_AT,
     isDeleted: false,
     deletedAt: null,
     tags: [tag(TAG_ID, "typescript")],
@@ -74,9 +79,12 @@ const createRepository = () => ({
   findTags: jest.fn(),
   findById: jest.fn(),
   findOwned: jest.fn(),
+  findActive: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
-  softDelete: jest.fn(),
+  softDeleteTree: jest.fn(),
+  findAncestors: jest.fn(),
+  findChildren: jest.fn(),
   findReadOne: jest.fn(),
   findReadPage: jest.fn(),
 });
@@ -122,6 +130,7 @@ test("create stores rendered and sanitized translations", async () => {
     id: expect.any(String),
     userId: USER_ID,
     imageUrl: IMAGE_URL,
+    parentId: null,
     tagIds: [TAG_ID],
     translations: [
       expect.objectContaining({
@@ -134,6 +143,7 @@ test("create stores rendered and sanitized translations", async () => {
   expect(result).toEqual({
     id: ARTICLE_ID,
     imageUrl: IMAGE_URL,
+    parentId: null,
     tags: [{ id: TAG_ID, name: "typescript" }],
     translations: [
       {
@@ -171,6 +181,44 @@ test("create rejects unsupported image formats", async () => {
     code: "INVALID_IMAGE",
   });
   expect(storage.createObject).not.toHaveBeenCalled();
+});
+
+test("create links the article to an owned parent", async () => {
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.findAncestors.mockResolvedValue([]);
+  repository.findActive.mockResolvedValue(article({ id: PARENT_ID }));
+  repository.create.mockResolvedValue(undefined);
+  repository.findById.mockResolvedValue(article({ parentId: PARENT_ID }));
+
+  await service.create(USER_ID, { ...validBody(), parent_id: PARENT_ID }, { buffer: WEBP });
+
+  expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ parentId: PARENT_ID }));
+});
+
+test("create rejects a parent that does not belong to the user", async () => {
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.findAncestors.mockResolvedValue([]);
+  repository.findActive.mockResolvedValue(null);
+
+  await expect(
+    service.create(USER_ID, { ...validBody(), parent_id: PARENT_ID }, { buffer: WEBP }),
+  ).rejects.toMatchObject({ code: "MSG-10" });
+  expect(repository.create).not.toHaveBeenCalled();
+});
+
+test("update rejects a parent that is a descendant of the article", async () => {
+  repository.findById.mockResolvedValue(article());
+  repository.findLanguages.mockResolvedValue(languages());
+  repository.findTags.mockResolvedValue([tag(TAG_ID, "typescript")]);
+  repository.findAncestors.mockResolvedValue([
+    { id: ARTICLE_ID, title: "Title", imageUrl: IMAGE_URL, createdAt: UPDATED_AT },
+  ]);
+
+  await expect(
+    service.update(USER_ID, ARTICLE_ID, { ...validBody(), parent_id: PARENT_ID }, undefined, null),
+  ).rejects.toMatchObject({ code: "INVALID_FIELD" });
 });
 
 test("create stores the image as WebP", async () => {
@@ -280,6 +328,7 @@ test("update replaces tags and translations", async () => {
       }),
     ],
     [],
+    null,
     IMAGE_URL,
   );
   expect(result.tags).toEqual([]);
@@ -300,6 +349,7 @@ test("update preserves the rendered html of unchanged markdown", async () => {
     ARTICLE_ID,
     [expect.objectContaining({ renderedHtml: "<h1>Stored</h1>", updatedAt: UPDATED_AT })],
     [TAG_ID],
+    null,
     IMAGE_URL,
   );
 });
@@ -324,6 +374,7 @@ test("update replaces the image and deletes the previous one", async () => {
     ARTICLE_ID,
     expect.any(Array),
     [TAG_ID],
+    null,
     NEW_IMAGE_URL,
   );
   expect(storage.deleteObject).toHaveBeenCalledWith(IMAGE_URL);
@@ -343,6 +394,7 @@ test("update keeps the existing image when no file is provided", async () => {
     ARTICLE_ID,
     expect.any(Array),
     [TAG_ID],
+    null,
     IMAGE_URL,
   );
 });
@@ -423,18 +475,18 @@ test("update validates the article identifier", async () => {
 
 test("remove soft deletes an owned article", async () => {
   repository.findOwned.mockResolvedValue(article());
-  repository.softDelete.mockResolvedValue(undefined);
+  repository.softDeleteTree.mockResolvedValue(undefined);
 
   await service.remove(USER_ID, ARTICLE_ID, null);
 
-  expect(repository.softDelete).toHaveBeenCalledWith(ARTICLE_ID);
+  expect(repository.softDeleteTree).toHaveBeenCalledWith(ARTICLE_ID);
 });
 
 test("remove is idempotent for an already deleted article", async () => {
   repository.findOwned.mockResolvedValue(article({ isDeleted: true }));
 
   await expect(service.remove(USER_ID, ARTICLE_ID, null)).resolves.toBeUndefined();
-  expect(repository.softDelete).not.toHaveBeenCalled();
+  expect(repository.softDeleteTree).not.toHaveBeenCalled();
 });
 
 test("remove rejects a stale If-Match value", async () => {
@@ -443,7 +495,7 @@ test("remove rejects a stale If-Match value", async () => {
   await expect(
     service.remove(USER_ID, ARTICLE_ID, "2000-01-01T00:00:00.000Z"),
   ).rejects.toMatchObject({ code: "MSG-11" });
-  expect(repository.softDelete).not.toHaveBeenCalled();
+  expect(repository.softDeleteTree).not.toHaveBeenCalled();
 });
 
 test("remove rejects articles that do not belong to the user", async () => {
@@ -468,6 +520,7 @@ test("list returns a page of translated summaries", async () => {
     languageId: LANGUAGE_EN_ID,
     tagIds: [],
     match: null,
+    includeChildren: false,
     limit: 10,
     page: 2,
     sort: "title_asc",
@@ -477,6 +530,7 @@ test("list returns a page of translated summaries", async () => {
       {
         id: ARTICLE_ID,
         imageUrl: IMAGE_URL,
+        parentId: null,
         tags: [{ id: TAG_ID, name: "typescript" }],
         translation: {
           language: "EN",
@@ -566,12 +620,18 @@ test("get returns the full translation", async () => {
   repository.findOwned.mockResolvedValue(article());
   repository.findLanguages.mockResolvedValue(languages());
   repository.findReadOne.mockResolvedValue(article());
+  repository.findAncestors.mockResolvedValue([]);
+  repository.findChildren.mockResolvedValue([]);
 
   const result = await service.get(USER_ID, ARTICLE_ID, { language: "en" });
 
   expect(result).toEqual({
     id: ARTICLE_ID,
     imageUrl: IMAGE_URL,
+    parentId: null,
+    createdAt: UPDATED_AT,
+    ancestors: [],
+    children: [],
     tags: [{ id: TAG_ID, name: "typescript" }],
     translation: {
       language: "EN",
@@ -589,6 +649,8 @@ test("get omits raw markdown when only_html is true", async () => {
   repository.findOwned.mockResolvedValue(article());
   repository.findLanguages.mockResolvedValue(languages());
   repository.findReadOne.mockResolvedValue(article());
+  repository.findAncestors.mockResolvedValue([]);
+  repository.findChildren.mockResolvedValue([]);
 
   const result = await service.get(USER_ID, ARTICLE_ID, { language: "en", only_html: "true" });
 

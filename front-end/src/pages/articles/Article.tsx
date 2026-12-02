@@ -4,13 +4,13 @@ import { PageLayout } from "../../shared/components/PageLayout/PageLayout";
 import type { PageLayoutProps } from "../../shared/components/PageLayout/PageLayout";
 import { OWNER_ID } from "../../shared/environment";
 import { fetchArticle } from "../../shared/profile/articlesApi";
-import type { Article as ArticleModel } from "../../shared/profile/articlesApi";
+import type { ArticleDetail } from "../../shared/profile/articlesApi";
 import markdownStyles from "../../shared/components/Markdown/Markdown.module.css";
 import { articlesText } from "./articlesText";
 import styles from "./Articles.module.css";
 
 type Loaded =
-  | { status: "SUCCESS"; article: ArticleModel }
+  | { status: "SUCCESS"; article: ArticleDetail }
   | { status: "NOT_FOUND" }
   | { status: "FAILURE" };
 
@@ -69,6 +69,19 @@ export function Article({
 
       {article ? (
         <article className={styles.article}>
+          {article.ancestors.length > 0 ? (
+            <nav className={styles.breadcrumb} aria-label={text.breadcrumbLabel}>
+              {article.ancestors.map((ancestor) => (
+                <Link
+                  key={ancestor.id}
+                  className={styles.breadcrumbLink}
+                  to={`/articles/${ancestor.id}`}
+                >
+                  {ancestor.title}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
           <header className={styles.articleHeader}>
             <h1 className={styles.title}>{article.translation.title}</h1>
             <p className={styles.articleDate}>
@@ -99,6 +112,21 @@ export function Article({
             className={markdownStyles.articleBody}
             dangerouslySetInnerHTML={{ __html: rendered }}
           />
+
+          {article.children.length > 0 ? (
+            <section className={styles.children}>
+              <h2 className={styles.childrenTitle}>{text.childArticles}</h2>
+              <ul className={styles.childList}>
+                {article.children.map((child) => (
+                  <li key={child.id}>
+                    <Link className={styles.childLink} to={`/articles/${child.id}`}>
+                      {child.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </article>
       ) : null}
 

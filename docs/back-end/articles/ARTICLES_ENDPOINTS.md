@@ -33,6 +33,7 @@ Sent as `multipart/form-data` with two JSON-string parts and one file part.
 |---|---|---|
 | `image` | file | required; JPEG, PNG or WebP (magic bytes), max 5 MB (`MISSING_FIELD` / `INVALID_IMAGE`) |
 | `tag_ids` | JSON string | optional; array of well-formed UUIDs referencing existing tags in `tags` (`INVALID_ID` / `MSG-14`); duplicates are deduplicated or rejected |
+| `parent_id` | string | optional; UUID of an article owned by the same user and not deleted, which becomes the parent (`INVALID_FIELD` / `MSG-10`); empty string or omitted creates a top-level article |
 | `translations` | JSON string | required; array of objects; at least one entry (`MSG-8`); no duplicated `language` (`MSG-7`) |
 | `translations[].language` | string | required; must exist in the languages catalog (`MSG-6`) |
 | `translations[].title` | string | required; non-blank, max 100 chars (`INVALID_TITLE`) |
@@ -148,6 +149,7 @@ Sent as `multipart/form-data` with two JSON-string parts and one optional file p
 |---|---|---|
 | `image` | file | optional; JPEG, PNG or WebP (magic bytes), max 5 MB; omitted keeps the current image (`INVALID_IMAGE`) |
 | `tag_ids` | JSON string | optional; array of well-formed UUIDs referencing existing tags |
+| `parent_id` | string | optional; moves the article under another owned article (`INVALID_FIELD` when the parent is itself or one of its descendants, `MSG-10` when it does not exist or belongs to another user); empty string detaches it |
 | `translations` | JSON string | required; array of objects; at least one entry; no duplicated `language` |
 | `translations[].language` | string | required; must exist in the languages catalog |
 | `translations[].title` | string | required; non-blank, max 100 chars |
@@ -271,6 +273,7 @@ There are no body-validation errors: this endpoint accepts no body.
 | `limit` | no | Page size, integer `1..100`. Default `20`. |
 | `page` | no | 1-based page number, integer `≥ 1`. Default `1`. |
 | `sort` | no | `updated_at_desc` (default) \| `updated_at_asc` \| `title_asc`. Ties broken by `id` for stable pagination. |
+| `include_children` | no | `true` \| `false` (default). When `false` only top-level articles (`parent_id IS NULL`) are listed; `true` lists every article regardless of its position in the tree. |
 
 ### Success
 
@@ -602,3 +605,14 @@ Evaluated in this order; the first failure is returned.
 | `MSG-4` | `404` | Portfolio owner `{userId}` does not exist or is soft-deleted |
 | `MSG-10` | `404` | Article `{articleId}` is soft-deleted/not found, or comment `{commentId}` does not exist |
 | `MSG-5` | `403` | Authenticated user is neither the comment author nor the article owner |
+
+## 6. Article hierarchy
+
+Articles form a tree of unlimited depth stored as `parent_id UUID NULL` on `articles_id`:
+
+- `parent_id = NULL` marks a top-level article; any other value points at its parent, which may itself have a parent.
+- Siblings are ordered by `articles_id.created_at` (ascending, `id` as tie-breaker), so appending never needs an explicit position. Child listings therefore match publication order.
+- `POST` and `PUT` accept an optional `parent_id` part/form field. The parent must belong to the authenticated user, must not be soft-deleted, and must not be the article itself or one of its descendants (`INVALID_FIELD`); an unknown or foreign parent answers `404 MSG-10`.
+- `GET /users/:userId/portfolio/articles` lists only top-level articles unless `include_children=true` is sent.
+- `GET /users/:userId/portfolio/articles/:id` returns `parent_id`, `created_at`, `ancestors` (root first, direct parent last) and `children` (direct children in `created_at` order); each entry is `{ id, title, image_url, created_at }` in the requested language.
+- `DELETE` soft-deletes the article and every descendant in the same statement, keeping the subtree hidden from every read; the hard `ON DELETE CASCADE` foreign key only matters for physical deletes.

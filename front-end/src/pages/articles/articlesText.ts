@@ -13,6 +13,8 @@ export interface ArticlesText {
   notFound: string;
   backToArticles: string;
   articleUpdated: string;
+  breadcrumbLabel: string;
+  childArticles: string;
 }
 
 export const articlesText: Record<Language, ArticlesText> = {
@@ -29,6 +31,8 @@ export const articlesText: Record<Language, ArticlesText> = {
     notFound: "El artículo solicitado no existe en este idioma.",
     backToArticles: "Volver a los artículos",
     articleUpdated: "Actualizado el",
+    breadcrumbLabel: "Artículos padres",
+    childArticles: "Artículos hijos",
   },
   EN: {
     title: "Articles",
@@ -43,5 +47,7 @@ export const articlesText: Record<Language, ArticlesText> = {
     notFound: "The requested article does not exist in this language.",
     backToArticles: "Back to articles",
     articleUpdated: "Updated on",
+    breadcrumbLabel: "Parent articles",
+    childArticles: "Child articles",
   },
 };

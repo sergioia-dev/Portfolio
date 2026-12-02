@@ -30,6 +30,7 @@ const TRANSLATION = {
 const DETAIL = {
   id: ARTICLE_ID,
   imageUrl: IMAGE_URL,
+  parentId: null,
   tags: [{ id: TAG_ID, name: "TypeScript" }],
   translations: [TRANSLATION],
 };
@@ -51,6 +52,10 @@ const createService = () => ({
   get: jest.fn().mockResolvedValue({
     id: ARTICLE_ID,
     imageUrl: IMAGE_URL,
+    parentId: null,
+    createdAt: UPDATED_AT,
+    ancestors: [],
+    children: [],
     tags: [],
     translation: TRANSLATION,
   }),
@@ -134,6 +139,7 @@ test("create responds 201 with the serialized detail", async () => {
   expect(response.json).toHaveBeenCalledWith({
     id: ARTICLE_ID,
     image_url: IMAGE_URL,
+    parent_id: null,
     tags: [{ id: TAG_ID, name: "TypeScript" }],
     translations: [SERIALIZED_TRANSLATION],
   });
@@ -233,7 +239,16 @@ test("get responds 200 with a public cache header", async () => {
 test("get omits the markdown when the service only returns html", async () => {
   const { controller, service } = buildController();
   const { rawMarkdown: _rawMarkdown, ...withoutMarkdown } = TRANSLATION;
-  service.get.mockResolvedValue({ id: ARTICLE_ID, tags: [], translation: withoutMarkdown });
+  service.get.mockResolvedValue({
+    id: ARTICLE_ID,
+    imageUrl: IMAGE_URL,
+    parentId: null,
+    createdAt: UPDATED_AT,
+    ancestors: [],
+    children: [],
+    tags: [],
+    translation: withoutMarkdown,
+  });
   const response = createResponse();
 
   await call(
@@ -460,6 +475,7 @@ test("serializeArticle emits the documented snake case payload", () => {
   expect(serializeArticle(DETAIL)).toEqual({
     id: ARTICLE_ID,
     image_url: IMAGE_URL,
+    parent_id: null,
     tags: [{ id: TAG_ID, name: "TypeScript" }],
     translations: [SERIALIZED_TRANSLATION],
   });
