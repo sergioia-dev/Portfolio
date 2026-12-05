@@ -54,6 +54,7 @@ import Jwt from "./shared/security/jwt/jwt";
 import { requestLimiter, speedLimiter } from "./shared/security/rate-limiting/limiter";
 
 const app = express();
+app.set("trust proxy", 1);
 const jwt = new Jwt();
 const messageRepository = new MessageRepository(dataSource);
 const userRepository = new UserRepository(dataSource);
