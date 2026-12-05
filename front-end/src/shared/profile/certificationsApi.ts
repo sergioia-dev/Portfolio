@@ -60,7 +60,7 @@ export const fetchCertifications = async (
   try {
     const response = await authorizedFetch(
       `${API_URL}/users/${userId}/portfolio/certifications?language=${language.toLowerCase()}&limit=100`,
-      { method: "GET", credentials: "include" },
+      { method: "GET", credentials: "include", cache: "no-store" },
       language,
     );
 
@@ -85,7 +85,7 @@ export const fetchCertification = async (
   try {
     const response = await authorizedFetch(
       `${API_URL}/users/${userId}/portfolio/certifications/${id}?language=${language.toLowerCase()}`,
-      { method: "GET", credentials: "include" },
+      { method: "GET", credentials: "include", cache: "no-store" },
       language,
     );
 

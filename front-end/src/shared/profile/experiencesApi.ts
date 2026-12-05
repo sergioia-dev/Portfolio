@@ -53,7 +53,7 @@ export const fetchExperiences = async (
   try {
     const response = await authorizedFetch(
       `${API_URL}/users/${userId}/portfolio/experiences?language=${language.toLowerCase()}&limit=100`,
-      { method: "GET", credentials: "include" },
+      { method: "GET", credentials: "include", cache: "no-store" },
       language,
     );
 
@@ -78,7 +78,7 @@ export const fetchExperience = async (
   try {
     const response = await authorizedFetch(
       `${API_URL}/users/${userId}/portfolio/experiences/${id}?language=${language.toLowerCase()}`,
-      { method: "GET", credentials: "include" },
+      { method: "GET", credentials: "include", cache: "no-store" },
       language,
     );
 

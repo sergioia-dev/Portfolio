@@ -62,6 +62,13 @@ describe("invalidatePortfolioCache", () => {
     expect(cache.invalidate).toHaveBeenCalledWith("user-1");
   });
 
+  it("resolves the authenticated user for portfolio writes without a user path", () => {
+    const { send } = build();
+    const { cache } = send("PUT", "/portfolio/projects/order?language=en", 204, "user-1");
+
+    expect(cache.invalidate).toHaveBeenCalledWith("user-1");
+  });
+
   it("ignores failed writes, unknown paths and non uuid ids", () => {
     const { send } = build();
 

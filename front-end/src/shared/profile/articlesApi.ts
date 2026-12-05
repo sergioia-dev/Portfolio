@@ -114,7 +114,7 @@ export const fetchArticles = async (
 
     const response = await authorizedFetch(
       `${API_URL}/users/${userId}/portfolio/articles?${params.toString()}`,
-      { method: "GET", credentials: "include" },
+      { method: "GET", credentials: "include", cache: "no-store" },
       language,
     );
 
@@ -139,7 +139,7 @@ export const fetchArticle = async (
   try {
     const response = await authorizedFetch(
       `${API_URL}/users/${userId}/portfolio/articles/${id}?language=${language.toLowerCase()}`,
-      { method: "GET", credentials: "include" },
+      { method: "GET", credentials: "include", cache: "no-store" },
       language,
     );
 

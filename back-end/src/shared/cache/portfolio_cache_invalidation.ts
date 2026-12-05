@@ -4,13 +4,16 @@ import type { PortfolioCache } from "./portfolio_cache";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const USER_PATH = /^\/users\/([^/?]+)/;
+const PORTFOLIO_PATH = /^\/portfolio\//;
 const UUID_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const resolveUserId = (request: Request): string | null => {
   const match = request.originalUrl.match(USER_PATH);
 
   if (!match) {
-    return null;
+    return PORTFOLIO_PATH.test(request.originalUrl)
+      ? ((request as AuthenticatedRequest).userId ?? null)
+      : null;
   }
 
   if (match[1] === "me") {
@@ -27,9 +30,9 @@ export const invalidatePortfolioCache = (cache: PortfolioCache): RequestHandler 
       return;
     }
 
-    const userId = resolveUserId(request);
-
     response.on("finish", () => {
+      const userId = resolveUserId(request);
+
       if (response.statusCode >= 400 || !userId) {
         return;
       }
