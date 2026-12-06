@@ -109,7 +109,7 @@ export default class ContributionController {
   list: RequestHandler = async (request, response) => {
     try {
       const page = await this.service.list(request.params.userId, request.query);
-      response.set("Cache-Control", "public, max-age=60");
+      response.set("Cache-Control", "private, no-store");
       response.status(200).json(page);
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
@@ -123,7 +123,7 @@ export default class ContributionController {
         request.params.id,
         request.query,
       );
-      response.set("Cache-Control", "public, max-age=60");
+      response.set("Cache-Control", "private, no-store");
       response.status(200).json(contribution);
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);

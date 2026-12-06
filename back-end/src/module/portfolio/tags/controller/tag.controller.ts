@@ -150,7 +150,7 @@ export default class TagController {
   list: RequestHandler = async (request, response) => {
     try {
       const result = await this.service.list(request.params.userId, request.query);
-      response.set("Cache-Control", "public, max-age=60");
+      response.set("Cache-Control", "private, no-store");
       response.status(200).json({
         items: result.items.map(serialize),
         meta: {
@@ -171,7 +171,7 @@ export default class TagController {
   get: RequestHandler = async (request, response) => {
     try {
       const tag = await this.service.get(request.params.userId, request.params.id);
-      response.set("Cache-Control", "public, max-age=60");
+      response.set("Cache-Control", "private, no-store");
       response.status(200).json(serialize(tag));
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);

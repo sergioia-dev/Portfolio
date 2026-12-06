@@ -204,7 +204,7 @@ test("list responds 200 with summaries and a public cache header", async () => {
   await call(controller.list, request as unknown as Request, response);
 
   expect(service.list).toHaveBeenCalledWith(USER_ID, request.query);
-  expect(response.set).toHaveBeenCalledWith("Cache-Control", "public, max-age=60");
+  expect(response.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith({
     items: [
@@ -232,7 +232,7 @@ test("get responds 200 with a public cache header", async () => {
   await call(controller.get, request as unknown as Request, response);
 
   expect(service.get).toHaveBeenCalledWith(USER_ID, ARTICLE_ID, request.query);
-  expect(response.set).toHaveBeenCalledWith("Cache-Control", "public, max-age=60");
+  expect(response.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
   expect(response.status).toHaveBeenCalledWith(200);
 });
 

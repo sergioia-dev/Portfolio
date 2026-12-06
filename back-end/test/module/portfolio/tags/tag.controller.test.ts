@@ -225,7 +225,7 @@ test("list responds 200 with items, meta and a public cache header", async () =>
     response,
   );
 
-  expect(response.set).toHaveBeenCalledWith("Cache-Control", "public, max-age=60");
+  expect(response.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith({
     items: [
@@ -262,7 +262,7 @@ test("get responds 200 with the tag and a public cache header", async () => {
   );
 
   expect(service.get).toHaveBeenCalledWith("user-id", "tag-id");
-  expect(response.set).toHaveBeenCalledWith("Cache-Control", "public, max-age=60");
+  expect(response.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
   expect(response.json).toHaveBeenCalledWith(expect.objectContaining({ id: "tag-id" }));
 });
 

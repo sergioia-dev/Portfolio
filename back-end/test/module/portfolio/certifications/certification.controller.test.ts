@@ -221,7 +221,7 @@ test("list responds with a serialized page", async () => {
 
   expect(service.list).toHaveBeenCalledWith("user-id", { page: "2" });
   expect(response.status).toHaveBeenCalledWith(200);
-  expect(response.set).not.toHaveBeenCalled();
+  expect(response.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
   expect(response.json).toHaveBeenCalledWith({
     items: [
       {
@@ -248,6 +248,7 @@ test("get responds with the serialized certification", async () => {
   );
 
   expect(service.get).toHaveBeenCalledWith("user-id", "certification-id", {});
+  expect(response.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith({
     id: "certification-id",

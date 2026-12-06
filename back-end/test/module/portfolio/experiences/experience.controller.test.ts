@@ -112,7 +112,7 @@ test("list responds 200 with a public cache header", async () => {
   );
 
   expect(service.list).toHaveBeenCalledWith("user-id", { language: "en" });
-  expect(response.set).toHaveBeenCalledWith("Cache-Control", "public, max-age=60");
+  expect(response.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
   expect(response.status).toHaveBeenCalledWith(200);
   expect(response.json).toHaveBeenCalledWith(page);
 });
@@ -129,7 +129,7 @@ test("get responds 200 with a public cache header", async () => {
   );
 
   expect(service.get).toHaveBeenCalledWith("user-id", "experience-id", { language: "en" });
-  expect(response.set).toHaveBeenCalledWith("Cache-Control", "public, max-age=60");
+  expect(response.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
   expect(response.json).toHaveBeenCalledWith(experience);
 });
 

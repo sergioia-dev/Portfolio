@@ -203,7 +203,7 @@ export default class ArticleController {
   list: RequestHandler = async (request, response) => {
     try {
       const page = await this.service.list(request.params.userId, request.query);
-      response.set("Cache-Control", "public, max-age=60");
+      response.set("Cache-Control", "private, no-store");
       response.status(200).json({
         items: page.items.map(serializeSummary),
         meta: page.meta,
@@ -220,7 +220,7 @@ export default class ArticleController {
         request.params.id,
         request.query,
       );
-      response.set("Cache-Control", "public, max-age=60");
+      response.set("Cache-Control", "private, no-store");
       response.status(200).json(serializeGet(article));
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);

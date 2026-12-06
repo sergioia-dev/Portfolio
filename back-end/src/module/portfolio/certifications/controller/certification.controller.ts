@@ -153,6 +153,7 @@ export default class CertificationController {
   list: RequestHandler = async (request, response) => {
     try {
       const result = await this.service.list(request.params.userId, request.query);
+      response.set("Cache-Control", "private, no-store");
       response.status(200).json({
         items: result.items.map(serialize),
         page: result.page,
@@ -171,6 +172,7 @@ export default class CertificationController {
         request.params.certificationId,
         request.query,
       );
+      response.set("Cache-Control", "private, no-store");
       response.status(200).json(serialize(certification));
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);

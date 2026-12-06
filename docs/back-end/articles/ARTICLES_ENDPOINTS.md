@@ -314,7 +314,7 @@ There are no body-validation errors: this endpoint accepts no body.
 
 | Header | Notes |
 |---|---|
-| `Cache-Control` | `public, max-age=60` — safe because the response depends only on path + query, not on the caller. |
+| `Cache-Control` | `private, no-store` — owner-scoped rows; only the portfolio summary is publicly cacheable. |
 
 ### Errors
 
@@ -382,7 +382,7 @@ Evaluated in this order; the first failure is returned.
 
 | Header | Notes |
 |---|---|
-| `Cache-Control` | `public, max-age=60` — depends only on path + query, not on the caller. |
+| `Cache-Control` | `private, no-store` — owner-scoped rows; only the portfolio summary is publicly cacheable. |
 
 ### Errors
 

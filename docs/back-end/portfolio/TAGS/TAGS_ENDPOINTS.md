@@ -259,7 +259,7 @@ Evaluated in this order; the first failure is returned.
 
 | Header | Notes |
 |---|---|
-| `Cache-Control` | `public, max-age=60` — safe because the response depends only on path + query, not on the caller. |
+| `Cache-Control` | `private, no-store` — owner-scoped rows; only the portfolio summary is publicly cacheable. |
 
 ### Errors
 
@@ -313,7 +313,7 @@ The object shape is **identical to one `items[]` entry** of `GET /users/{userId}
 
 | Header | Notes |
 |---|---|
-| `Cache-Control` | `public, max-age=60` — depends only on path, not the caller. |
+| `Cache-Control` | `private, no-store` — owner-scoped rows; only the portfolio summary is publicly cacheable. |
 
 ### Errors
 
