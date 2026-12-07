@@ -1,7 +1,6 @@
 import { API_URL } from "../environment";
 import type { Language, User } from "../types";
 import { refreshSession } from "../auth/authApi";
-import { clearIdentityCookies } from "../auth/authCookie";
 
 export type ProfileResult =
   | { ok: true; user: User }
@@ -26,10 +25,7 @@ export const authorizedFetch = async (
   if (response.status !== 401) return response;
 
   const refreshed = await refreshSession(language);
-  if (!refreshed.ok) {
-    clearIdentityCookies();
-    return response;
-  }
+  if (!refreshed.ok) return response;
 
   return fetch(url, init);
 };

@@ -51,5 +51,10 @@ export const register = (
 
 export const logout = (language: Language) => request("logout", {}, language);
 
-export const refreshSession = (language: Language) =>
-  request("refresh", {}, language);
+export const AUTH_EXPIRED_EVENT = "auth:expired";
+
+export const refreshSession = async (language: Language) => {
+  const result = await request("refresh", {}, language);
+  if (!result.ok) window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+  return result;
+};

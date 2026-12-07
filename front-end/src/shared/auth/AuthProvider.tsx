@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import * as authApi from "./authApi";
 import * as profileApi from "../profile/profileApi";
@@ -20,6 +20,17 @@ export function AuthProvider({ language, children }: AuthProviderProps) {
   const [permissions, setPermissions] = useState<string[] | null>(readPermissions);
   const [username, setUsername] = useState<string | null>(readUsername);
   const authenticated = permissions !== null;
+
+  useEffect(() => {
+    const expire = () => {
+      clearIdentityCookies();
+      setPermissions(null);
+      setUsername(null);
+    };
+
+    window.addEventListener(authApi.AUTH_EXPIRED_EVENT, expire);
+    return () => window.removeEventListener(authApi.AUTH_EXPIRED_EVENT, expire);
+  }, []);
 
   const refreshIdentity = useCallback(() => {
     setPermissions(readPermissions());
