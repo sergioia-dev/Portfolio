@@ -32,40 +32,71 @@ const EMPTY: PortfolioData = {
   articles: [],
 };
 
+const cache = new Map<Language, PortfolioData>();
+
+function otherLanguage(language: Language): Language {
+  return language === "EN" ? "ES" : "EN";
+}
+
 export function useOwnerPortfolio(language: Language): PortfolioState {
-  const [state, setState] = useState<{ status: PortfolioStatus } & PortfolioData>({
-    status: "LOADING",
-    ...EMPTY,
+  const [state, setState] = useState<{ status: PortfolioStatus } & PortfolioData>(() => {
+    const cached = cache.get(language);
+    return cached ? { status: "SUCCESS", ...cached } : { status: "LOADING", ...EMPTY };
   });
   const [version, setVersion] = useState(0);
 
-  const reload = useCallback(() => setVersion((current) => current + 1), []);
+  const reload = useCallback(() => {
+    cache.clear();
+    setVersion((current) => current + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
+    const cached = cache.get(language);
+    const prefetchLanguage = otherLanguage(language);
 
-    const fetchPortfolio = async () => {
+    const fetchPortfolio = async (target: Language): Promise<PortfolioData> => {
+      const response = await fetch(
+        `${API_URL}/users/${OWNER_ID}/portfolio?language=${target}`,
+        { signal: controller.signal, cache: "no-store" },
+      );
+
+      if (!response.ok) {
+        throw new Error(`GET /users/${OWNER_ID}/portfolio failed with ${response.status}`);
+      }
+
+      const data = (await response.json()) as Partial<PortfolioData>;
+      return {
+        user: data.user ?? null,
+        tags: data.tags ?? [],
+        experiences: data.experiences ?? [],
+        projects: data.projects ?? [],
+        contributions: data.contributions ?? [],
+        certifications: data.certifications ?? [],
+        articles: data.articles ?? [],
+      };
+    };
+
+    const load = async () => {
+      if (cached) {
+        setState({ status: "SUCCESS", ...cached });
+        return;
+      }
+
+      setState({ status: "LOADING", ...EMPTY });
+
+      if (!cache.has(prefetchLanguage)) {
+        fetchPortfolio(prefetchLanguage)
+          .then((data) => {
+            cache.set(prefetchLanguage, data);
+          })
+          .catch(() => {});
+      }
+
       try {
-        const response = await fetch(
-          `${API_URL}/users/${OWNER_ID}/portfolio?language=${language}`,
-          { signal: controller.signal, cache: "no-store" },
-        );
-
-        if (!response.ok) {
-          throw new Error(`GET /users/${OWNER_ID}/portfolio failed with ${response.status}`);
-        }
-
-        const data = (await response.json()) as Partial<PortfolioData>;
-        setState({
-          status: "SUCCESS",
-          user: data.user ?? null,
-          tags: data.tags ?? [],
-          experiences: data.experiences ?? [],
-          projects: data.projects ?? [],
-          contributions: data.contributions ?? [],
-          certifications: data.certifications ?? [],
-          articles: data.articles ?? [],
-        });
+        const data = await fetchPortfolio(language);
+        cache.set(language, data);
+        setState({ status: "SUCCESS", ...data });
       } catch (error) {
         if (controller.signal.aborted) return;
         console.error("!!! Error fetching portfolio :\n", error);
@@ -73,7 +104,7 @@ export function useOwnerPortfolio(language: Language): PortfolioState {
       }
     };
 
-    fetchPortfolio();
+    load();
 
     return () => controller.abort();
   }, [language, version]);
