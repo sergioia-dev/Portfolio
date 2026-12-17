@@ -2,14 +2,23 @@ import type { DataSource } from "typeorm";
 import Provider from "../../../shared/database/user/provider.entity";
 import Role from "../../../shared/database/user/role.entity";
 import User from "../../../shared/database/user/user.entity";
+import UserInformation from "../../../shared/database/user/user_information.entity";
+
+export interface NewUserInformation {
+  imageUrl: string | null;
+  fullName: string | null;
+  githubUrl: string | null;
+}
 
 export interface NewUser {
   id: string;
   username: string;
-  email: string;
-  password: string;
+  email: string | null;
+  password: string | null;
   provider: Provider;
   rol: Role;
+  providerUserId?: string | null;
+  information?: NewUserInformation;
 }
 
 export default class AuthRepository {
@@ -21,6 +30,13 @@ export default class AuthRepository {
 
   findByUsername(username: string): Promise<User | null> {
     return this.dataSource.getRepository(User).findOne({ where: { username } });
+  }
+
+  findByProviderUserId(providerName: string, providerUserId: string): Promise<User | null> {
+    return this.dataSource.getRepository(User).findOne({
+      where: { provider: { name: providerName }, providerUserId },
+      relations: { rol: { functionalities: true } },
+    });
   }
 
   findByEmailWithRole(email: string): Promise<User | null> {
@@ -45,8 +61,16 @@ export default class AuthRepository {
     return this.dataSource.getRepository(Provider).findOne({ where: { name } });
   }
 
-  create(user: NewUser): Promise<User> {
+  async create(user: NewUser): Promise<User> {
     const repository = this.dataSource.getRepository(User);
-    return repository.save(repository.create(user));
+    if (!user.information) return repository.save(repository.create(user));
+
+    const { information, ...account } = user;
+    const saved = await repository.save(repository.create(account));
+    const informationRepository = this.dataSource.getRepository(UserInformation);
+    await informationRepository.save(
+      informationRepository.create({ id: saved.id, ...information }),
+    );
+    return saved;
   }
 }

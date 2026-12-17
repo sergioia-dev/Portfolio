@@ -18,8 +18,11 @@ export default class User {
   @Column({ type: "varchar", length: 255, unique: true, nullable: true })
   email!: string | null;
 
-  @Column({ type: "text", nullable: false })
-  password!: string;
+  @Column({ type: "text", nullable: true })
+  password!: string | null;
+
+  @Column({ type: "varchar", length: 64, name: "provider_user_id", nullable: true })
+  providerUserId!: string | null;
 
   @ManyToOne(() => Role, { nullable: false })
   @JoinColumn({ name: "rol_id" })

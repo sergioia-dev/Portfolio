@@ -305,7 +305,15 @@ test("requireAuth rejects an account that no longer exists", async () => {
 
 test("authRouter registers every auth route", () => {
   const { controller } = buildController();
-  const router = authRouter(controller);
+  const oauthController = {
+    providers: jest.fn(),
+    authorize: jest.fn(() => jest.fn()),
+    callback: jest.fn(() => jest.fn()),
+  };
+  const router = authRouter(
+    controller,
+    oauthController as unknown as Parameters<typeof authRouter>[1],
+  );
   const stack = (
     router as unknown as {
       stack: { route?: { path: string; methods: Record<string, boolean> } }[];
@@ -315,7 +323,17 @@ test("authRouter registers every auth route", () => {
     .filter((layer) => layer.route)
     .map((layer) => `${Object.keys(layer.route?.methods ?? {})[0]} ${layer.route?.path}`);
 
-  expect(routes).toEqual(["post /register", "post /login", "post /refresh", "post /logout"]);
+  expect(routes).toEqual([
+    "post /register",
+    "post /login",
+    "post /refresh",
+    "post /logout",
+    "get /providers",
+    "get /github",
+    "get /github/callback",
+    "get /google",
+    "get /google/callback",
+  ]);
 });
 
 test("register localizes the error message with the language query param", async () => {

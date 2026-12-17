@@ -13,6 +13,9 @@ export interface AuthText {
   noAccount: string;
   haveAccount: string;
   passwordsDoNotMatch: string;
+  github: string;
+  google: string;
+  oauthError: string;
 }
 
 export const authText: Record<Language, AuthText> = {
@@ -29,6 +32,9 @@ export const authText: Record<Language, AuthText> = {
     noAccount: "¿No tienes cuenta?",
     haveAccount: "¿Ya tienes cuenta?",
     passwordsDoNotMatch: "Las contraseñas no coinciden.",
+    github: "Iniciar sesión con GitHub",
+    google: "Iniciar sesión con Google",
+    oauthError: "No se pudo iniciar sesión. Inténtalo de nuevo.",
   },
   EN: {
     loginTitle: "Log in",
@@ -43,5 +49,8 @@ export const authText: Record<Language, AuthText> = {
     noAccount: "Don't have an account?",
     haveAccount: "Already have an account?",
     passwordsDoNotMatch: "Passwords do not match.",
+    github: "Sign in with GitHub",
+    google: "Sign in with Google",
+    oauthError: "Could not sign in. Please try again.",
   },
 };

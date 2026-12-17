@@ -35,6 +35,7 @@ import { AddArticleImageUrl1796200000000 } from "./migrations/1796200000000-AddA
 import { AddCertificationTranslations1796300000000 } from "./migrations/1796300000000-AddCertificationTranslations";
 import { CreatePortfolioCache1796400000000 } from "./migrations/1796400000000-CreatePortfolioCache";
 import { CreateArticleTree1796500000000 } from "./migrations/1796500000000-CreateArticleTree";
+import { AddOAuthAuth1796600000000 } from "./migrations/1796600000000-AddOAuthAuth";
 import Project from "./project/project.entity";
 import ProjectTranslation from "./project/project_translation.entity";
 import Tag from "./tag/tag.entity";
@@ -90,6 +91,7 @@ const MIGRATIONS = [
   AddCertificationTranslations1796300000000,
   CreatePortfolioCache1796400000000,
   CreateArticleTree1796500000000,
+  AddOAuthAuth1796600000000,
 ];
 
 const dataSource = new DataSource({

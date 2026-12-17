@@ -4,6 +4,7 @@ import type Jwt from "../../../shared/security/jwt/jwt";
 import { AuthError, unauthorized } from "../errors/auth.errors";
 import type MessageRepository from "../repository/message.repository";
 import type AuthService from "../service/auth.service";
+import type { LoginResult } from "../service/auth.service";
 
 export interface AuthenticatedRequest extends Request {
   userId?: string;
@@ -38,6 +39,20 @@ export const SESSION_COOKIE_OPTIONS: CookieOptions = {
   ...SESSION_DOMAIN,
 };
 export const SESSION_CLEAR_OPTIONS: CookieOptions = { path: "/", ...SESSION_DOMAIN };
+
+export const setSessionCookies = (
+  response: Response,
+  session: Pick<LoginResult, "user" | "accessToken" | "refreshToken" | "permissions">,
+): void => {
+  response.cookie("accessToken", session.accessToken, COOKIE_OPTIONS);
+  response.cookie("refreshToken", session.refreshToken, COOKIE_OPTIONS);
+  response.cookie(PERMISSIONS_COOKIE, session.permissions.join(","), SESSION_COOKIE_OPTIONS);
+  response.cookie(
+    USERNAME_COOKIE,
+    session.user.username ?? session.user.email ?? "",
+    SESSION_COOKIE_OPTIONS,
+  );
+};
 
 const readCookie = (request: Request, name: string): string | null =>
   ((request.cookies as Record<string, string> | undefined)?.[name] as string | undefined) ?? null;
@@ -114,14 +129,9 @@ export default class AuthController {
 
   login: RequestHandler = async (request, response) => {
     try {
-      const { user, accessToken, refreshToken, permissions } = await this.service.login(
-        request.body,
-      );
-      response.cookie("accessToken", accessToken, COOKIE_OPTIONS);
-      response.cookie("refreshToken", refreshToken, COOKIE_OPTIONS);
-      response.cookie(PERMISSIONS_COOKIE, permissions.join(","), SESSION_COOKIE_OPTIONS);
-      response.cookie(USERNAME_COOKIE, user.username ?? user.email ?? "", SESSION_COOKIE_OPTIONS);
-      response.status(200).json(user);
+      const session = await this.service.login(request.body);
+      setSessionCookies(response, session);
+      response.status(200).json(session.user);
     } catch (error) {
       await this.sendError(error, readLanguage(request), response);
     }
