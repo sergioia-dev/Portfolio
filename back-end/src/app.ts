@@ -15,10 +15,13 @@ import { commentRouter } from "./module/articles/routes/comment.routes";
 import ArticleService from "./module/articles/service/article.service";
 import CommentService from "./module/articles/service/comment.service";
 import AuthController from "./module/auth/controller/auth.controller";
+import OAuthController from "./module/auth/controller/oauth.controller";
 import AuthRepository from "./module/auth/repository/auth.repository";
 import MessageRepository from "./module/auth/repository/message.repository";
 import { authRouter } from "./module/auth/routes/auth.routes";
 import AuthService, { BcryptPasswordHasher } from "./module/auth/service/auth.service";
+import GithubOAuthProvider from "./module/auth/util/github_oauth_provider";
+import GoogleOAuthProvider from "./module/auth/util/google_oauth_provider";
 import CertificationController from "./module/portfolio/certifications/controller/certification.controller";
 import CertificationRepository from "./module/portfolio/certifications/repository/certification.repository";
 import { certificationRouter } from "./module/portfolio/certifications/routes/certification.routes";
@@ -58,9 +61,27 @@ app.set("trust proxy", 1);
 const jwt = new Jwt();
 const messageRepository = new MessageRepository(dataSource);
 const userRepository = new UserRepository(dataSource);
-const authController = new AuthController(
-  new AuthService(new AuthRepository(dataSource), jwt, new BcryptPasswordHasher()),
-  messageRepository,
+const authService = new AuthService(
+  new AuthRepository(dataSource),
+  jwt,
+  new BcryptPasswordHasher(),
+);
+const authController = new AuthController(authService, messageRepository);
+const oauthController = new OAuthController(
+  authService,
+  {
+    github: new GithubOAuthProvider({
+      clientId: environment.GITHUB_CLIENT_ID,
+      clientSecret: environment.GITHUB_CLIENT_SECRET,
+      callbackUrl: environment.GITHUB_CALLBACK_URL,
+    }),
+    google: new GoogleOAuthProvider({
+      clientId: environment.GOOGLE_CLIENT_ID,
+      clientSecret: environment.GOOGLE_CLIENT_SECRET,
+      callbackUrl: environment.GOOGLE_CALLBACK_URL,
+    }),
+  },
+  environment.FRONTEND_URL ?? environment.ALLOWED_ORIGINS[0],
 );
 const userService = new UserService(userRepository, dataSource, new BcryptPasswordHasher());
 const experienceService = new ExperienceService(new ExperienceRepository(dataSource));
@@ -126,7 +147,7 @@ app.use(express.json());
 app.use(speedLimiter);
 app.use(requestLimiter);
 app.use(invalidatePortfolioCache(portfolioCache));
-app.use("/auth", authRouter(authController));
+app.use("/auth", authRouter(authController, oauthController));
 app.use(
   "/users/administration",
   administrationRouter(administrationController, jwt, messageRepository, userRepository),

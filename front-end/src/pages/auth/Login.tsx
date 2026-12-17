@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../shared/auth/authContext";
 import { PageLayout } from "../../shared/components/PageLayout/PageLayout";
 import type { PageLayoutProps } from "../../shared/components/PageLayout/PageLayout";
+import { API_URL } from "../../shared/environment";
 import { authText } from "./authText";
 import styles from "./Auth.module.css";
 
@@ -16,11 +17,31 @@ export function Login({
   const text = authText[language];
   const { authenticated, login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const oauthError = searchParams.get("error") === "oauth";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [providers, setProviders] = useState({ github: false, google: false });
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_URL}/auth/providers`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { github?: boolean; google?: boolean } | null) => {
+        if (active) {
+          setProviders({ github: data?.github === true, google: data?.google === true });
+        }
+      })
+      .catch((fetchError) => {
+        console.error("!!! Error fetching auth providers :\n", fetchError);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -78,14 +99,36 @@ export function Login({
               required
             />
           </div>
-          {error && (
+          {(error || oauthError) && (
             <p className={styles.error} role="alert">
-              {error}
+              {error || text.oauthError}
             </p>
           )}
           <button className={styles.submit} type="submit" disabled={pending}>
             {pending ? text.submitting : text.login}
           </button>
+          {providers.github && (
+            <button
+              className={styles.submit}
+              type="button"
+              onClick={() => {
+                window.location.href = `${API_URL}/auth/github`;
+              }}
+            >
+              {text.github}
+            </button>
+          )}
+          {providers.google && (
+            <button
+              className={styles.submit}
+              type="button"
+              onClick={() => {
+                window.location.href = `${API_URL}/auth/google`;
+              }}
+            >
+              {text.google}
+            </button>
+          )}
           <p className={styles.switch}>
             {text.noAccount}
             <Link to="/register">{text.register}</Link>

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DataSource } from "typeorm";
 import Provider from "../../src/shared/database/user/provider.entity";
 
-const PROVIDERS = ["LOCAL", "GITHUB"];
+const PROVIDERS = ["LOCAL", "GITHUB", "GOOGLE"];
 
 const seedProviders = async (dataSource: DataSource) => {
   const repository = dataSource.getRepository(Provider);

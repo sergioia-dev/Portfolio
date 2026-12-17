@@ -27,13 +27,17 @@ const buildService = () => {
   const repository = {
     findByEmail: jest.fn(),
     findByUsername: jest.fn(),
+    findByProviderUserId: jest.fn(),
     findByEmailWithRole: jest.fn(),
     findByIdWithRole: jest.fn(),
     findRoleByName: jest.fn<Promise<{ id: string; name: string } | null>, []>(async () => ({
       id: "role-id",
       name: "VISITOR",
     })),
-    findProviderByName: jest.fn(async () => ({ id: "provider-id", name: "LOCAL" })),
+    findProviderByName: jest.fn<Promise<{ id: string; name: string } | null>, []>(async () => ({
+      id: "provider-id",
+      name: "LOCAL",
+    })),
     create: jest.fn(async (input: Partial<User>) => buildUser(input)),
   };
   const jwt = {
@@ -245,4 +249,219 @@ test("bcrypt hasher hashes and compares passwords", async () => {
   await expect(hasher.compare("Password1!", hash)).resolves.toBe(true);
   await expect(hasher.compare("Other1!aa", hash)).resolves.toBe(false);
   expect(new BcryptPasswordHasher()).toBeInstanceOf(BcryptPasswordHasher);
+});
+
+const githubProfile = {
+  providerUserId: "42",
+  username: "octocat",
+  email: "octocat@example.com",
+  name: "Mona Octocat",
+  imageUrl: "https://avatars.test/octocat.png",
+  profileUrl: "https://github.com/octocat",
+};
+
+const googleProfile = {
+  providerUserId: "42",
+  username: "octocat",
+  email: "octocat@gmail.com",
+  name: "Mona Octocat",
+  imageUrl: "https://avatars.test/octocat.png",
+};
+
+const buildProviderRepository = (providerName: "GITHUB" | "GOOGLE") => {
+  const built = buildService();
+  built.repository.findProviderByName.mockResolvedValue({ id: "provider-id", name: providerName });
+  built.repository.findByProviderUserId.mockResolvedValue(null);
+  built.repository.findByUsername.mockResolvedValue(null);
+  built.repository.findByEmail.mockResolvedValue(null);
+  return built;
+};
+
+test("loginWithProvider logs an existing GitHub account into the same account", async () => {
+  const { service, repository, jwt } = buildService();
+  const existing = buildUser({
+    id: "github-user-id",
+    username: "octocat",
+    email: null,
+    password: null,
+    providerUserId: "42",
+  });
+  repository.findByProviderUserId.mockResolvedValue(existing);
+
+  await expect(service.loginWithProvider("GITHUB", githubProfile)).resolves.toMatchObject({
+    user: { id: "github-user-id", username: "octocat", email: null, role: "VISITOR" },
+    accessToken: "access-token",
+    refreshToken: "refresh-token",
+    permissions: ["READ_BLOGS"],
+  });
+  expect(repository.findByProviderUserId).toHaveBeenCalledWith("GITHUB", "42");
+  expect(jwt.generateAccessToken).toHaveBeenCalledWith("github-user-id", "", "VISITOR", [
+    "READ_BLOGS",
+  ]);
+  expect(repository.create).not.toHaveBeenCalled();
+});
+
+test("loginWithProvider rejects a deleted account", async () => {
+  const { service, repository } = buildService();
+  repository.findByProviderUserId.mockResolvedValue(buildUser({ isDeleted: true }));
+
+  await expect(service.loginWithProvider("GITHUB", githubProfile)).rejects.toMatchObject({
+    code: "UNAUTHORIZED",
+    httpStatus: 401,
+  });
+});
+
+test("loginWithProvider creates a new VISITOR account with GitHub profile data", async () => {
+  const { service, repository } = buildProviderRepository("GITHUB");
+  const created = buildUser({
+    id: "new-user-id",
+    username: "octocat",
+    email: "octocat@example.com",
+    password: null,
+    providerUserId: "42",
+  });
+  repository.findByIdWithRole.mockResolvedValue(created);
+
+  await expect(service.loginWithProvider("GITHUB", githubProfile)).resolves.toMatchObject({
+    user: { id: "new-user-id", username: "octocat", email: "octocat@example.com", role: "VISITOR" },
+  });
+  expect(repository.findRoleByName).toHaveBeenCalledWith("VISITOR");
+  expect(repository.findProviderByName).toHaveBeenCalledWith("GITHUB");
+  expect(repository.create).toHaveBeenCalledWith({
+    id: expect.any(String),
+    username: "octocat",
+    email: "octocat@example.com",
+    password: null,
+    provider: { id: "provider-id", name: "GITHUB" },
+    rol: { id: "role-id", name: "VISITOR" },
+    providerUserId: "42",
+    information: {
+      imageUrl: "https://avatars.test/octocat.png",
+      fullName: "Mona Octocat",
+      githubUrl: "https://github.com/octocat",
+    },
+  });
+  expect(repository.findByIdWithRole).toHaveBeenCalledWith(expect.any(String));
+});
+
+test("loginWithProvider creates a new VISITOR account with Google profile data", async () => {
+  const { service, repository } = buildProviderRepository("GOOGLE");
+  repository.findByIdWithRole.mockResolvedValue(
+    buildUser({
+      id: "new-user-id",
+      username: "octocat",
+      email: "octocat@gmail.com",
+      password: null,
+    }),
+  );
+
+  await service.loginWithProvider("GOOGLE", googleProfile);
+
+  expect(repository.findProviderByName).toHaveBeenCalledWith("GOOGLE");
+  expect(repository.create).toHaveBeenCalledWith({
+    id: expect.any(String),
+    username: "octocat",
+    email: "octocat@gmail.com",
+    password: null,
+    provider: { id: "provider-id", name: "GOOGLE" },
+    rol: { id: "role-id", name: "VISITOR" },
+    providerUserId: "42",
+    information: {
+      imageUrl: "https://avatars.test/octocat.png",
+      fullName: "Mona Octocat",
+      githubUrl: null,
+    },
+  });
+});
+
+test("loginWithProvider keeps equal provider ids from GitHub and Google distinct", async () => {
+  const { service, repository } = buildService();
+  repository.findProviderByName
+    .mockResolvedValueOnce({ id: "provider-GITHUB", name: "GITHUB" })
+    .mockResolvedValueOnce({ id: "provider-GOOGLE", name: "GOOGLE" });
+  repository.findByProviderUserId.mockResolvedValue(null);
+  repository.findByUsername.mockResolvedValue(null);
+  repository.findByEmail.mockResolvedValue(null);
+  repository.create.mockImplementation(async (input: Partial<User>) => buildUser(input));
+  repository.findByIdWithRole.mockImplementation(async (id: string) =>
+    buildUser({ id, username: "octocat", password: null }),
+  );
+
+  await service.loginWithProvider("GITHUB", githubProfile);
+  await service.loginWithProvider("GOOGLE", googleProfile);
+
+  expect(repository.findByProviderUserId).toHaveBeenNthCalledWith(1, "GITHUB", "42");
+  expect(repository.findByProviderUserId).toHaveBeenNthCalledWith(2, "GOOGLE", "42");
+  expect(repository.create).toHaveBeenCalledTimes(2);
+  expect(repository.create).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ provider: { id: "provider-GITHUB", name: "GITHUB" } }),
+  );
+  expect(repository.create).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ provider: { id: "provider-GOOGLE", name: "GOOGLE" } }),
+  );
+});
+
+test("loginWithProvider suffixes a colliding username until it is free", async () => {
+  const { service, repository } = buildProviderRepository("GITHUB");
+  repository.findByUsername.mockImplementation(async (username: string) =>
+    username === "octocat" || username === "octocat-1" ? buildUser() : null,
+  );
+  repository.findByIdWithRole.mockResolvedValue(buildUser({ username: "octocat-2" }));
+
+  await service.loginWithProvider("GITHUB", githubProfile);
+
+  expect(repository.findByUsername).toHaveBeenNthCalledWith(1, "octocat");
+  expect(repository.findByUsername).toHaveBeenNthCalledWith(2, "octocat-1");
+  expect(repository.findByUsername).toHaveBeenNthCalledWith(3, "octocat-2");
+  expect(repository.create).toHaveBeenCalledWith(
+    expect.objectContaining({ username: "octocat-2" }),
+  );
+});
+
+test("loginWithProvider keeps the account separate and null-email when the email is already taken", async () => {
+  const { service, repository } = buildProviderRepository("GITHUB");
+  const localAccount = buildUser({ id: "local-id", email: "octocat@example.com" });
+  repository.findByEmail.mockResolvedValue(localAccount);
+  repository.findByIdWithRole.mockResolvedValue(
+    buildUser({ id: "github-user-id", username: "octocat", email: null, password: null }),
+  );
+
+  await service.loginWithProvider("GITHUB", githubProfile);
+
+  expect(repository.create).toHaveBeenCalledWith(
+    expect.objectContaining({ email: null, username: "octocat" }),
+  );
+  expect(localAccount.email).toBe("octocat@example.com");
+});
+
+test("loginWithProvider allows a hidden email", async () => {
+  const { service, repository } = buildProviderRepository("GITHUB");
+  repository.findByIdWithRole.mockResolvedValue(
+    buildUser({ id: "github-user-id", username: "octocat", email: null, password: null }),
+  );
+
+  const session = await service.loginWithProvider("GITHUB", { ...githubProfile, email: null });
+
+  expect(repository.findByEmail).not.toHaveBeenCalled();
+  expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ email: null }));
+  expect(session.user.email).toBeNull();
+});
+
+test("loginWithProvider fails when seed data is missing", async () => {
+  const { service, repository } = buildProviderRepository("GITHUB");
+  repository.findProviderByName.mockResolvedValue(null);
+
+  await expect(service.loginWithProvider("GITHUB", githubProfile)).rejects.toThrow(
+    "Missing seed data",
+  );
+  expect(repository.create).not.toHaveBeenCalled();
+});
+
+test("loginWithProvider fails when the created account cannot be reloaded", async () => {
+  const { service, repository } = buildProviderRepository("GITHUB");
+  repository.findByIdWithRole.mockResolvedValue(null);
+
+  await expect(service.loginWithProvider("GITHUB", githubProfile)).rejects.toThrow("was not found");
 });

@@ -4,6 +4,7 @@ import type User from "../../../shared/database/user/user.entity";
 import type Jwt from "../../../shared/security/jwt/jwt";
 import { emailTaken, invalidCredentials, unauthorized, usernameTaken } from "../errors/auth.errors";
 import type AuthRepository from "../repository/auth.repository";
+import type { OAuthProfile, OAuthProviderName } from "../util/oauth_provider";
 import { validateLogin, validateRegister } from "../validators/auth.validators";
 
 export interface PasswordHasher {
@@ -100,16 +101,80 @@ export default class AuthService {
 
     const user = await this.repository.findByEmailWithRole(email);
     if (!user || user.isDeleted) throw invalidCredentials();
-    if (!(await this.hasher.compare(password, user.password))) throw invalidCredentials();
+    if (!user.password || !(await this.hasher.compare(password, user.password))) {
+      throw invalidCredentials();
+    }
 
+    return this.issueSession(user);
+  }
+
+  async loginWithProvider(
+    providerName: OAuthProviderName,
+    profile: OAuthProfile,
+  ): Promise<LoginResult> {
+    const existing = await this.repository.findByProviderUserId(
+      providerName,
+      profile.providerUserId,
+    );
+    if (existing) {
+      if (existing.isDeleted) throw unauthorized();
+      return this.issueSession(existing);
+    }
+
+    const [role, provider] = await Promise.all([
+      this.repository.findRoleByName(DEFAULT_ROLE),
+      this.repository.findProviderByName(providerName),
+    ]);
+    if (!role || !provider) {
+      throw new Error(`Missing seed data: role ${DEFAULT_ROLE} or provider ${providerName}`);
+    }
+
+    const username = await this.allocateUsername(profile.username);
+    const emailOwner =
+      profile.email === null ? null : await this.repository.findByEmail(profile.email);
+    const created = await this.repository.create({
+      id: randomUUID(),
+      username,
+      email: emailOwner ? null : profile.email,
+      password: null,
+      provider,
+      rol: role,
+      providerUserId: profile.providerUserId,
+      information: {
+        imageUrl: profile.imageUrl,
+        fullName: profile.name,
+        githubUrl: profile.profileUrl ?? null,
+      },
+    });
+
+    const user = await this.repository.findByIdWithRole(created.id);
+    if (!user) throw new Error(`Created ${providerName} user ${created.id} was not found`);
+    return this.issueSession(user);
+  }
+
+  private issueSession(user: User): LoginResult {
     const permissions = user.rol.functionalities.map((functionality) => functionality.name);
-
     return {
       user: toSafeUser(user),
-      accessToken: this.jwt.generateAccessToken(user.id, email, user.rol.name, permissions),
+      accessToken: this.jwt.generateAccessToken(
+        user.id,
+        user.email ?? "",
+        user.rol.name,
+        permissions,
+      ),
       refreshToken: this.jwt.generateRefreshToken(user.id),
       permissions,
     };
+  }
+
+  private async allocateUsername(base: string): Promise<string> {
+    let candidate = base;
+    let suffix = 0;
+    while (await this.repository.findByUsername(candidate)) {
+      suffix += 1;
+      candidate = `${base}-${suffix}`;
+    }
+    return candidate;
   }
 
   async refresh(refreshToken: string | null | undefined): Promise<string> {

@@ -10,6 +10,13 @@ const FIREBASE_SERVICE_ACCOUNT: string | null =
 const FIREBASE_STORAGE_BUCKET: string | null = String(process.env.FIREBASE_STORAGE_BUCKET) || null;
 const ALLOWED_ORIGINS_RAW: string | null = process.env.ALLOWED_ORIGINS || null;
 const COOKIE_DOMAIN: string | null = process.env.COOKIE_DOMAIN || null;
+const GITHUB_CLIENT_ID: string | null = process.env.GITHUB_CLIENT_ID || null;
+const GITHUB_CLIENT_SECRET: string | null = process.env.GITHUB_CLIENT_SECRET || null;
+const GITHUB_CALLBACK_URL: string | null = process.env.GITHUB_CALLBACK_URL || null;
+const GOOGLE_CLIENT_ID: string | null = process.env.GOOGLE_CLIENT_ID || null;
+const GOOGLE_CLIENT_SECRET: string | null = process.env.GOOGLE_CLIENT_SECRET || null;
+const GOOGLE_CALLBACK_URL: string | null = process.env.GOOGLE_CALLBACK_URL || null;
+const FRONTEND_URL: string | null = process.env.FRONTEND_URL || null;
 
 if (
   MODE == null ||
@@ -40,4 +47,11 @@ export default {
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0),
   COOKIE_DOMAIN: COOKIE_DOMAIN,
+  GITHUB_CLIENT_ID: GITHUB_CLIENT_ID,
+  GITHUB_CLIENT_SECRET: GITHUB_CLIENT_SECRET,
+  GITHUB_CALLBACK_URL: GITHUB_CALLBACK_URL,
+  GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: GOOGLE_CLIENT_SECRET,
+  GOOGLE_CALLBACK_URL: GOOGLE_CALLBACK_URL,
+  FRONTEND_URL: FRONTEND_URL,
 };
