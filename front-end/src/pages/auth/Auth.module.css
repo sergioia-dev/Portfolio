@@ -79,6 +79,42 @@
   opacity: 0.6;
 }
 
+.auth .providers {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+}
+
+.auth .providerButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  width: 48px;
+  padding: 0;
+  color: var(--text-clr);
+  background-color: var(--base-secondary-clr);
+  border: 2px solid var(--border-secondary-clr);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.auth .providerButton:hover {
+  background-color: var(--hover-clr);
+}
+
+.auth .providerIcon {
+  display: inline-block;
+  height: 24px;
+  width: 24px;
+  background-color: currentColor;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
 .auth .error {
   font-size: 0.9rem;
   color: var(--text-secondary-clr);
