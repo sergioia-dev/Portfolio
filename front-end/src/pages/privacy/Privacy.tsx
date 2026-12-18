@@ -3,7 +3,6 @@ import type { PageLayoutProps } from "../../shared/components/PageLayout/PageLay
 import { privacyText } from "./privacyText";
 import styles from "./Privacy.module.css";
 
-const CONTACT_EMAIL = "sergioidarraga2110@gmail.com";
 const GOOGLE_PERMISSIONS_URL = "https://myaccount.google.com/permissions";
 const GOOGLE_API_POLICY_URL =
   "https://developers.google.com/terms/api-services-user-data-policy";
@@ -59,11 +58,7 @@ export function Privacy({
           <p>{text.retentionIntro}</p>
           <p>
             {text.revocationPrefix}{" "}
-            <a
-              href={GOOGLE_PERMISSIONS_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a href={GOOGLE_PERMISSIONS_URL} target="_blank" rel="noreferrer">
               {text.revocationLinkLabel}
             </a>
             .
@@ -74,11 +69,7 @@ export function Privacy({
           <h2>{text.googlePolicyHeading}</h2>
           <p>
             {text.googlePolicyIntro}{" "}
-            <a
-              href={GOOGLE_API_POLICY_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a href={GOOGLE_API_POLICY_URL} target="_blank" rel="noreferrer">
               {text.googlePolicyLinkLabel}
             </a>
             .
@@ -89,14 +80,6 @@ export function Privacy({
         <section>
           <h2>{text.changesHeading}</h2>
           <p>{text.changesParagraph}</p>
-        </section>
-
-        <section>
-          <h2>{text.contactHeading}</h2>
-          <p>
-            {text.contactIntro}{" "}
-            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-          </p>
         </section>
       </article>
     </PageLayout>

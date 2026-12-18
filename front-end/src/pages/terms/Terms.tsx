@@ -4,9 +4,6 @@ import type { PageLayoutProps } from "../../shared/components/PageLayout/PageLay
 import { termsText } from "./termsText";
 import styles from "./Terms.module.css";
 
-const CONTACT_EMAIL = "sergioidarraga2110@gmail.com";
-const WEBSITE_URL = "https://sergioia.dev";
-
 export function Terms({
   language,
   handleLanguage,
@@ -85,23 +82,6 @@ export function Terms({
         <section>
           <h2>{text.governingLawHeading}</h2>
           <p>{text.governingLawParagraph}</p>
-        </section>
-
-        <section>
-          <h2>{text.contactHeading}</h2>
-          <p>
-            {text.contactIntro}
-            <br />
-            {text.contactName}
-            <br />
-            {text.contactEmailLabel}{" "}
-            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-            <br />
-            {text.contactWebsiteLabel}{" "}
-            <a href={WEBSITE_URL} target="_blank" rel="noreferrer">
-              {WEBSITE_URL}
-            </a>
-          </p>
         </section>
       </article>
     </PageLayout>
