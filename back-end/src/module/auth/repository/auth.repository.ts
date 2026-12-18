@@ -28,6 +28,19 @@ export default class AuthRepository {
     return this.dataSource.getRepository(User).findOne({ where: { email } });
   }
 
+  findByEmailWithProvider(email: string): Promise<User | null> {
+    return this.dataSource.getRepository(User).findOne({
+      where: { email },
+      relations: { provider: true },
+    });
+  }
+
+  async linkToProvider(userId: string, provider: Provider, providerUserId: string): Promise<void> {
+    await this.dataSource
+      .getRepository(User)
+      .update({ id: userId }, { provider: { id: provider.id }, providerUserId, password: null });
+  }
+
   findByUsername(username: string): Promise<User | null> {
     return this.dataSource.getRepository(User).findOne({ where: { username } });
   }

@@ -129,9 +129,17 @@ export default class AuthService {
       throw new Error(`Missing seed data: role ${DEFAULT_ROLE} or provider ${providerName}`);
     }
 
-    const username = await this.allocateUsername(profile.username);
     const emailOwner =
-      profile.email === null ? null : await this.repository.findByEmail(profile.email);
+      profile.email === null ? null : await this.repository.findByEmailWithProvider(profile.email);
+
+    if (emailOwner && !emailOwner.isDeleted && emailOwner.provider.name === DEFAULT_PROVIDER) {
+      await this.repository.linkToProvider(emailOwner.id, provider, profile.providerUserId);
+      const linked = await this.repository.findByIdWithRole(emailOwner.id);
+      if (!linked) throw new Error(`Linked ${providerName} user ${emailOwner.id} was not found`);
+      return this.issueSession(linked);
+    }
+
+    const username = await this.allocateUsername(profile.username);
     const created = await this.repository.create({
       id: randomUUID(),
       username,
