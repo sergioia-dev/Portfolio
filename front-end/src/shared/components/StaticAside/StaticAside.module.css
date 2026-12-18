@@ -1,9 +1,5 @@
 .staticAside {
   grid-area: aside;
-  position: sticky;
-  top: 2rem;
-  max-height: calc(100dvh - 4rem);
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   justify-content: safe center;
