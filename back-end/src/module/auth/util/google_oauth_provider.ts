@@ -1,4 +1,9 @@
-import type { OAuthProfile, OAuthProvider, OAuthProviderConfig } from "./oauth_provider";
+import {
+  type OAuthProfile,
+  type OAuthProvider,
+  type OAuthProviderConfig,
+  oauthFetch,
+} from "./oauth_provider";
 
 const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -54,7 +59,7 @@ export default class GoogleOAuthProvider implements OAuthProvider {
       grant_type: "authorization_code",
     });
 
-    const response = await fetch(GOOGLE_TOKEN_URL, {
+    const response = await oauthFetch(GOOGLE_TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -68,7 +73,7 @@ export default class GoogleOAuthProvider implements OAuthProvider {
   }
 
   async getUser(accessToken: string): Promise<OAuthProfile> {
-    const response = await fetch(GOOGLE_USERINFO_URL, {
+    const response = await oauthFetch(GOOGLE_USERINFO_URL, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!response.ok) throw new Error(`Google user lookup failed with ${response.status}`);

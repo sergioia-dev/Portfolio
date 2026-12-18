@@ -80,7 +80,7 @@ export default class OAuthController {
         const profile = await provider.getUser(accessToken);
         const session = await this.service.loginWithProvider(provider.name, profile);
         setSessionCookies(response, session);
-        response.redirect(302, `${this.frontendUrl}/profile`);
+        response.redirect(302, `${this.frontendUrl}/`);
       } catch (error) {
         console.error("!!! Error oauth callback :\n", error);
         redirectError();

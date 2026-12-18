@@ -138,7 +138,7 @@ test.each(["github", "google"] as const)(
 );
 
 test.each(["github", "google"] as const)(
-  "callback with a valid code and state issues the session cookies and redirects to profile",
+  "callback with a valid code and state issues the session cookies and redirects to home",
   async (key) => {
     const { controller, service, github, google } = buildController();
     const provider = key === "github" ? github : google;
@@ -181,7 +181,7 @@ test.each(["github", "google"] as const)(
       sameSite: "strict",
       path: "/",
     });
-    expect(response.redirect).toHaveBeenCalledWith(302, "https://frontend.test/profile");
+    expect(response.redirect).toHaveBeenCalledWith(302, "https://frontend.test/");
   },
 );
 
@@ -198,7 +198,7 @@ test("callback strips trailing slashes from the frontend URL", async () => {
     response,
   );
 
-  expect(response.redirect).toHaveBeenCalledWith(302, "https://frontend.test/profile");
+  expect(response.redirect).toHaveBeenCalledWith(302, "https://frontend.test/");
 });
 
 test.each([
@@ -246,7 +246,7 @@ test("callback uses the first value when query params repeat", async () => {
   );
 
   expect(service.loginWithProvider).toHaveBeenCalled();
-  expect(response.redirect).toHaveBeenCalledWith(302, "https://frontend.test/profile");
+  expect(response.redirect).toHaveBeenCalledWith(302, "https://frontend.test/");
 });
 
 test("callback redirects to the login error page when the provider is not configured", async () => {
