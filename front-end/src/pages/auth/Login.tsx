@@ -107,27 +107,41 @@ export function Login({
           <button className={styles.submit} type="submit" disabled={pending}>
             {pending ? text.submitting : text.login}
           </button>
-          {providers.github && (
-            <button
-              className={styles.submit}
-              type="button"
-              onClick={() => {
-                window.location.href = `${API_URL}/auth/github`;
-              }}
-            >
-              {text.github}
-            </button>
-          )}
-          {providers.google && (
-            <button
-              className={styles.submit}
-              type="button"
-              onClick={() => {
-                window.location.href = `${API_URL}/auth/google`;
-              }}
-            >
-              {text.google}
-            </button>
+          {(providers.github || providers.google) && (
+            <div className={styles.providers}>
+              {providers.github && (
+                <button
+                  className={styles.providerButton}
+                  type="button"
+                  aria-label={text.github}
+                  onClick={() => {
+                    window.location.href = `${API_URL}/auth/github`;
+                  }}
+                >
+                  <span
+                    className={styles.providerIcon}
+                    style={{ maskImage: "url(/icons/github.svg)" }}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+              {providers.google && (
+                <button
+                  className={styles.providerButton}
+                  type="button"
+                  aria-label={text.google}
+                  onClick={() => {
+                    window.location.href = `${API_URL}/auth/google`;
+                  }}
+                >
+                  <span
+                    className={styles.providerIcon}
+                    style={{ maskImage: "url(/icons/google.svg)" }}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+            </div>
           )}
           <p className={styles.switch}>
             {text.noAccount}
