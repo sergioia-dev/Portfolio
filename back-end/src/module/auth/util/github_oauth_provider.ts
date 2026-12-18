@@ -1,4 +1,9 @@
-import type { OAuthProfile, OAuthProvider, OAuthProviderConfig } from "./oauth_provider";
+import {
+  type OAuthProfile,
+  type OAuthProvider,
+  type OAuthProviderConfig,
+  oauthFetch,
+} from "./oauth_provider";
 
 const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -49,7 +54,7 @@ export default class GithubOAuthProvider implements OAuthProvider {
       redirect_uri: this.config.callbackUrl as string,
     });
 
-    const response = await fetch(GITHUB_TOKEN_URL, {
+    const response = await oauthFetch(GITHUB_TOKEN_URL, {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -67,7 +72,7 @@ export default class GithubOAuthProvider implements OAuthProvider {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${accessToken}`,
     };
-    const response = await fetch(GITHUB_USER_URL, { headers });
+    const response = await oauthFetch(GITHUB_USER_URL, { headers });
     if (!response.ok) throw new Error(`GitHub user lookup failed with ${response.status}`);
     const user = (await response.json()) as GithubUserResponse;
     const email = user.email ?? (await this.fetchEmail(headers));
@@ -83,7 +88,7 @@ export default class GithubOAuthProvider implements OAuthProvider {
 
   private async fetchEmail(headers: Record<string, string>): Promise<string | null> {
     try {
-      const response = await fetch(GITHUB_EMAILS_URL, { headers });
+      const response = await oauthFetch(GITHUB_EMAILS_URL, { headers });
       if (!response.ok) return null;
       const emails = (await response.json()) as GithubEmail[];
       return (

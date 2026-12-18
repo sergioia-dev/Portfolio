@@ -23,3 +23,16 @@ export interface OAuthProvider {
   exchangeCode(code: string): Promise<string>;
   getUser(accessToken: string): Promise<OAuthProfile>;
 }
+
+export interface OAuthFetchResponse {
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+}
+
+export async function oauthFetch(
+  url: string,
+  init?: Parameters<typeof fetch>[1],
+): Promise<OAuthFetchResponse> {
+  return (await fetch(url, init)) as unknown as OAuthFetchResponse;
+}
