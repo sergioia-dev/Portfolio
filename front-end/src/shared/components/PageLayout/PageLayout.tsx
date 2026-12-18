@@ -32,10 +32,13 @@ export function PageLayout({
     : `${styles.gridPage} ${theme}`;
   const privacyLabel = staticAsideText[language].privacyUrl;
   const termsLabel = staticAsideText[language].termsUrl;
+  const ownerEmail = "sergioidarraga2110@gmail.com";
+  const contactLabel = staticAsideText[language].contactUrl;
   const footer = (
     <footer className={styles.footer}>
       <Link to="/privacy">{privacyLabel}</Link>
       <Link to="/terms">{termsLabel}</Link>
+      <a href={`mailto:${ownerEmail}`}>{contactLabel}</a>
     </footer>
   );
 
