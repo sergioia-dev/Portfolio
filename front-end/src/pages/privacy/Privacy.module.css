@@ -1,0 +1,55 @@
+.privacy {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: 2rem 0 4rem;
+  color: var(--text-clr);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.privacy h1 {
+  margin: 0 0 0.5rem;
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+.privacy h2 {
+  margin: 1.75rem 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.privacy p {
+  margin: 0.75rem 0;
+}
+
+.privacy ul,
+.privacy ol {
+  margin: 0.75rem 0;
+  padding-left: 1.5rem;
+}
+
+.privacy li {
+  margin: 0.25rem 0;
+}
+
+.privacy .updated {
+  margin-top: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary-clr);
+}
+
+.privacy a {
+  color: var(--border-secondary-clr);
+  text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+  .privacy {
+    padding: 1rem 0 2rem;
+  }
+
+  .privacy h1 {
+    font-size: 1.6rem;
+  }
+}

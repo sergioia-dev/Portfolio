@@ -158,6 +158,9 @@ export function StaticAside({
           <li>
             <Link to="/portfolio">{text.portfolioUrl}</Link>
           </li>
+          <li>
+            <Link to="/privacy">{text.privacyUrl}</Link>
+          </li>
         </ol>
         <button
           type="button"
