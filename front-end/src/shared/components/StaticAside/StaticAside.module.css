@@ -6,6 +6,8 @@
   align-items: center;
   text-align: center;
   align-self: start;
+  position: sticky;
+  top: 2rem;
   box-sizing: border-box;
   margin: 2rem;
   padding-top: 1rem;
