@@ -8,6 +8,7 @@ import { Login } from "./pages/auth/Login";
 import { Register } from "./pages/auth/Register";
 import { Privacy } from "./pages/privacy/Privacy";
 import { Profile } from "./pages/profile/Profile";
+import { Terms } from "./pages/terms/Terms";
 import { AuthProvider } from "./shared/auth/AuthProvider";
 import { useStorageState } from "./shared/hooks/useStorageState";
 import type { Language, Theme } from "./shared/types";
@@ -115,6 +116,17 @@ function App() {
           path="/privacy"
           element={
             <Privacy
+              language={language}
+              handleLanguage={handleLanguage}
+              theme={theme}
+              handleTheme={handleTheme}
+            />
+          }
+        />
+        <Route
+          path="/terms"
+          element={
+            <Terms
               language={language}
               handleLanguage={handleLanguage}
               theme={theme}

@@ -5,6 +5,7 @@ export interface StaticAsideText {
   articlesUrl: string;
   portfolioUrl: string;
   privacyUrl: string;
+  termsUrl: string;
   loginUrl: string;
   languageLabel: string;
 }
@@ -14,6 +15,7 @@ export const staticAsideText: Record<Language, StaticAsideText> = {
     title: "Desarrollador Full Stack",
     portfolioUrl: "Portafolio",
     privacyUrl: "Privacidad",
+    termsUrl: "Términos",
     articlesUrl: "Mis artículos",
     loginUrl: "Ingresar",
     languageLabel: "Idioma",
@@ -22,6 +24,7 @@ export const staticAsideText: Record<Language, StaticAsideText> = {
     title: "Full Stack Developer",
     portfolioUrl: "Portfolio",
     privacyUrl: "Privacy",
+    termsUrl: "Terms",
     articlesUrl: "My articles",
     loginUrl: "Login",
     languageLabel: "Language",

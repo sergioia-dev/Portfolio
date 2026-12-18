@@ -31,9 +31,11 @@ export function PageLayout({
     ? `${styles.gridPage} ${styles.gridPageWithRail} ${theme}`
     : `${styles.gridPage} ${theme}`;
   const privacyLabel = staticAsideText[language].privacyUrl;
+  const termsLabel = staticAsideText[language].termsUrl;
   const footer = (
     <footer className={styles.footer}>
       <Link to="/privacy">{privacyLabel}</Link>
+      <Link to="/terms">{termsLabel}</Link>
     </footer>
   );
 
