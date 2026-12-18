@@ -26,10 +26,12 @@ const buildUser = (overrides: Partial<User> = {}): User =>
 const buildService = () => {
   const repository = {
     findByEmail: jest.fn(),
+    findByEmailWithProvider: jest.fn(),
     findByUsername: jest.fn(),
     findByProviderUserId: jest.fn(),
     findByEmailWithRole: jest.fn(),
     findByIdWithRole: jest.fn(),
+    linkToProvider: jest.fn(),
     findRoleByName: jest.fn<Promise<{ id: string; name: string } | null>, []>(async () => ({
       id: "role-id",
       name: "VISITOR",
@@ -420,20 +422,65 @@ test("loginWithProvider suffixes a colliding username until it is free", async (
   );
 });
 
-test("loginWithProvider keeps the account separate and null-email when the email is already taken", async () => {
+test("loginWithProvider links to an existing LOCAL account when the OAuth email is already taken", async () => {
   const { service, repository } = buildProviderRepository("GITHUB");
-  const localAccount = buildUser({ id: "local-id", email: "octocat@example.com" });
-  repository.findByEmail.mockResolvedValue(localAccount);
+  const localAccount = buildUser({
+    id: "local-id",
+    email: "octocat@example.com",
+    provider: { id: "provider-local", name: "LOCAL" },
+  });
+  repository.findByEmailWithProvider.mockResolvedValue(localAccount);
+  repository.findByIdWithRole.mockResolvedValue(localAccount);
+
+  await expect(service.loginWithProvider("GITHUB", githubProfile)).resolves.toMatchObject({
+    user: { id: "local-id" },
+  });
+
+  expect(repository.linkToProvider).toHaveBeenCalledWith(
+    "local-id",
+    { id: "provider-id", name: "GITHUB" },
+    "42",
+  );
+  expect(repository.create).not.toHaveBeenCalled();
+});
+
+test("loginWithProvider keeps a non-LOCAL email owner separate with a null email", async () => {
+  const { service, repository } = buildProviderRepository("GITHUB");
+  const githubAccount = buildUser({
+    id: "github-owner-id",
+    email: "octocat@example.com",
+    provider: { id: "provider-id", name: "GITHUB" },
+  });
+  repository.findByEmailWithProvider.mockResolvedValue(githubAccount);
   repository.findByIdWithRole.mockResolvedValue(
     buildUser({ id: "github-user-id", username: "octocat", email: null, password: null }),
   );
 
   await service.loginWithProvider("GITHUB", githubProfile);
 
+  expect(repository.linkToProvider).not.toHaveBeenCalled();
   expect(repository.create).toHaveBeenCalledWith(
     expect.objectContaining({ email: null, username: "octocat" }),
   );
-  expect(localAccount.email).toBe("octocat@example.com");
+});
+
+test("loginWithProvider still creates a null-email account when the email owner is soft-deleted", async () => {
+  const { service, repository } = buildProviderRepository("GITHUB");
+  const deletedAccount = buildUser({
+    id: "deleted-id",
+    email: "octocat@example.com",
+    isDeleted: true,
+    provider: { id: "provider-local", name: "LOCAL" },
+  });
+  repository.findByEmailWithProvider.mockResolvedValue(deletedAccount);
+  repository.findByIdWithRole.mockResolvedValue(
+    buildUser({ id: "github-user-id", username: "octocat", email: null, password: null }),
+  );
+
+  await service.loginWithProvider("GITHUB", githubProfile);
+
+  expect(repository.linkToProvider).not.toHaveBeenCalled();
+  expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ email: null }));
 });
 
 test("loginWithProvider allows a hidden email", async () => {

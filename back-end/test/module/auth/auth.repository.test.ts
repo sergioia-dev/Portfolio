@@ -29,6 +29,30 @@ test("findByEmail looks a user up by email", async () => {
   expect(fakeRepository.findOne).toHaveBeenCalledWith({ where: { email: "john@example.com" } });
 });
 
+test("findByEmailWithProvider loads the user with the provider relation", async () => {
+  const { repository, fakeRepository } = createRepository();
+  fakeRepository.findOne.mockResolvedValue({ id: "user-id" });
+
+  await expect(repository.findByEmailWithProvider("john@example.com")).resolves.toEqual({
+    id: "user-id",
+  });
+  expect(fakeRepository.findOne).toHaveBeenCalledWith({
+    where: { email: "john@example.com" },
+    relations: { provider: true },
+  });
+});
+
+test("linkToProvider updates the provider and clears the password", async () => {
+  const { repository, fakeRepository } = createRepository();
+  const provider = { id: "p1", name: "GITHUB" } as Provider;
+
+  await repository.linkToProvider("u1", provider, "42");
+  expect(fakeRepository.update).toHaveBeenCalledWith(
+    { id: "u1" },
+    { provider: { id: "p1" }, providerUserId: "42", password: null },
+  );
+});
+
 test("findByUsername looks a user up by username", async () => {
   const { repository, fakeRepository, dataSource } = createRepository();
   fakeRepository.findOne.mockResolvedValue(null);
