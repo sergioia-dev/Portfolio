@@ -1,5 +1,7 @@
 import type { ChangeEventHandler, ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { StaticAside } from "../StaticAside/StaticAside";
+import { staticAsideText } from "../StaticAside/staticAsideText";
 import type { Language, Theme } from "../../types";
 import styles from "./PageLayout.module.css";
 
@@ -28,11 +30,18 @@ export function PageLayout({
   const gridClass = rail
     ? `${styles.gridPage} ${styles.gridPageWithRail} ${theme}`
     : `${styles.gridPage} ${theme}`;
+  const privacyLabel = staticAsideText[language].privacyUrl;
+  const footer = (
+    <footer className={styles.footer}>
+      <Link to="/privacy">{privacyLabel}</Link>
+    </footer>
+  );
 
   if (!showAside) {
     return (
       <article className={`${styles.singlePage} ${theme}`}>
         <section className={styles.sectionArea}>{children}</section>
+        {footer}
       </article>
     );
   }
@@ -47,6 +56,7 @@ export function PageLayout({
       />
       <section className={styles.sectionArea}>{children}</section>
       {rail ? <aside className={styles.railArea}>{rail}</aside> : null}
+      {footer}
     </article>
   );
 }
